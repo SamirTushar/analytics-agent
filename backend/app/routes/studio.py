@@ -10,7 +10,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from evals.l2 import judge_prompts
 from evalstudio import gates as gate_mod
 from evalstudio import queue as queue_mod
 from evalstudio.store import StudioStore
