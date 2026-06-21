@@ -20,6 +20,8 @@ class _Rec:
     kind: str
     ms: int = 0
     toks: int = 0
+    cost: float = 0.0
+    error: bool = False
 
 
 @dataclass
@@ -39,9 +41,13 @@ class Tracer:
     def build(self) -> List[Span]:
         total_ms = sum(r.ms for r in self._recs)
         total_toks = sum(r.toks for r in self._recs)
-        spans = [Span(name="invoke_agent", start=0, ms=total_ms, kind="root", toks=total_toks)]
+        total_cost = round(sum(r.cost for r in self._recs), 6)
+        any_err = any(r.error for r in self._recs)
+        spans = [Span(name="invoke_agent", start=0, ms=total_ms, kind="root",
+                      toks=total_toks, cost=total_cost, error=any_err)]
         cur = 0
         for r in self._recs:
-            spans.append(Span(name=r.name, start=cur, ms=r.ms, kind=r.kind, toks=r.toks))
+            spans.append(Span(name=r.name, start=cur, ms=r.ms, kind=r.kind,
+                              toks=r.toks, cost=r.cost, error=r.error))
             cur += r.ms
         return spans

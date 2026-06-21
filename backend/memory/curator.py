@@ -33,7 +33,7 @@ class _CuratorOut(BaseModel):
 
 def curate(question: str, narrative: str, depth: str, person_facts: List[str],
            store: PersonStore, model: str = None) -> tuple:
-    """Returns (memory_delta: List[MemoryDelta], learned: str). Applies changes to the store."""
+    """Returns (memory_delta, learned, input_tokens, output_tokens). Applies changes to the store."""
     user = (
         f"Current Person memory:\n" + ("\n".join(f"- {p}" for p in person_facts) or "(empty)") + "\n\n"
         f"This turn —\nQuestion: {question}\nChosen depth: {depth}\nAnswer: {narrative[:600]}\n\n"
@@ -42,9 +42,9 @@ def curate(question: str, narrative: str, depth: str, person_facts: List[str],
         "`deltas` (each {verb, text, reason}) and a one-line `learned`."
     )
     try:
-        out, _, _ = llm.structured(_SYS, user, _CuratorOut, model=model, max_tokens=400)
+        out, it, ot = llm.structured(_SYS, user, _CuratorOut, model=model, max_tokens=400)
     except Exception:
-        return [], ""
+        return [], "", 0, 0
 
     applied: List[MemoryDelta] = []
     for d in out.deltas:
@@ -60,4 +60,4 @@ def curate(question: str, narrative: str, depth: str, person_facts: List[str],
         else:
             continue
         applied.append(MemoryDelta(verb=verb, memory="Person", text=d.text, reason=d.reason or ""))
-    return applied, (out.learned or "").strip()
+    return applied, (out.learned or "").strip(), it, ot

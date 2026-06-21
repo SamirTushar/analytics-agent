@@ -122,6 +122,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
     with tracer.span("chat · nl→sql", "chat") as sp:
         plan, it, ot = llm.structured(system_prompt, user_prompt, Plan, max_tokens=700)
         sp.toks = it + ot
+        sp.cost = config.cost_usd(config.MODEL_AGENT, it, ot)
     sql = plan.sql.strip().rstrip(";")
     label = plan.label or "Result"
 
@@ -129,7 +130,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
     result: List[ResultRow] = []
     exec_error = ""
     ok, reason = sql_guard.validate(sql)
-    with tracer.span("execute_tool · duckdb", "tool"):
+    with tracer.span("execute_tool · duckdb", "tool") as sp:
         if ok:
             try:
                 cols, rows = db.run_select(sql)
@@ -138,6 +139,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
                 exec_error = str(e).splitlines()[0] if str(e) else "query failed"
         else:
             exec_error = reason
+        sp.error = bool(exec_error)
 
     # 5b. mask result labels if the query touched PII columns. SQL already ran on
     #     real data; we tokenize labels before they enter the narrate prompt.
@@ -163,6 +165,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         else:
             narrative, it, ot = llm.text(system_prompt, narrate_payload, max_tokens=600)
             sp.toks = it + ot
+            sp.cost = config.cost_usd(config.MODEL_AGENT, it, ot)
             narrative = vault.unmask(narrative)  # restore real values for the user's view
 
     # 7. judges — Outcome (primary) + response-fit. Judges never see raw PII: pass
@@ -170,10 +173,16 @@ def run_turn(question: str, as_of: Optional[str] = None,
     judge_answer = vault.mask_text(narrative) if masked else narrative
     if result and not exec_error:
         with tracer.span("chat · outcome judge", "judge") as sp:
-            outcomeV = l2_judges.outcome(question, data_lines, judge_answer)
+            outcomeV, jit, jot = l2_judges.outcome(question, data_lines, judge_answer)
+            sp.toks = jit + jot
+            sp.cost = config.cost_usd(config.MODEL_JUDGE, jit, jot)
+            sp.error = outcomeV.verdict == "N/A"
         outcomeV.critique = vault.unmask(outcomeV.critique)
         with tracer.span("chat · response-fit judge", "judge") as sp:
-            fitV = l2_judges.response_fit(question, depth, judge_answer)
+            fitV, jit, jot = l2_judges.response_fit(question, depth, judge_answer)
+            sp.toks = jit + jot
+            sp.cost = config.cost_usd(config.MODEL_JUDGE, jit, jot)
+            sp.error = fitV.verdict == "N/A"
         fitV.critique = vault.unmask(fitV.critique)
     else:
         na = "No data returned, so the outcome judge does not apply."
@@ -185,9 +194,11 @@ def run_turn(question: str, as_of: Optional[str] = None,
     learned = ""
     if result and not exec_error:
         with tracer.span("chat · memory curator", "chat") as sp:
-            memory_delta, learned = memory_curator.curate(
+            memory_delta, learned, cit, cot = memory_curator.curate(
                 question, narrative, depth, person_facts, person
             )
+            sp.toks = cit + cot
+            sp.cost = config.cost_usd(config.MODEL_AGENT, cit, cot)
 
     trace = tracer.build()
 
@@ -220,6 +231,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         trace=trace,
         promptVersion=prompt_version,
         semanticVersion=semantic_version,
+        cost=trace[0].cost if trace else 0.0,
         latencyMs=trace[0].ms if trace else 0,
         model=config.MODEL_AGENT,
     )

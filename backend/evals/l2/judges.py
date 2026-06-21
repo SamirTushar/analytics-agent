@@ -26,20 +26,21 @@ def _normalize(v: str) -> str:
     return "FAIL" if str(v).strip().upper().startswith("F") else "PASS"
 
 
-def _run(system: str, user: str, model: str = None) -> JudgeVerdict:
+def _run(system: str, user: str, model: str = None):
+    """Returns (JudgeVerdict, input_tokens, output_tokens) so spans can carry cost."""
     try:
-        out, _, _ = llm.structured(system, user, _JudgeOut, model=model or config.MODEL_JUDGE,
-                                   max_tokens=400)
-        return JudgeVerdict(verdict=_normalize(out.verdict), critique=out.critique.strip())
+        out, it, ot = llm.structured(system, user, _JudgeOut, model=model or config.MODEL_JUDGE,
+                                     max_tokens=400)
+        return JudgeVerdict(verdict=_normalize(out.verdict), critique=out.critique.strip()), it, ot
     except Exception as e:
-        return JudgeVerdict(verdict="N/A", critique=f"judge error: {e}")
+        return JudgeVerdict(verdict="N/A", critique=f"judge error: {e}"), 0, 0
 
 
-def outcome(question: str, data_lines: str, answer: str, model: str = None) -> JudgeVerdict:
+def outcome(question: str, data_lines: str, answer: str, model: str = None):
     system = config_store.get_active_judge("outcome")[1] or P.OUTCOME_SYS
     return _run(system, P.outcome_user(question, data_lines, answer), model)
 
 
-def response_fit(question: str, depth: str, answer: str, model: str = None) -> JudgeVerdict:
+def response_fit(question: str, depth: str, answer: str, model: str = None):
     system = config_store.get_active_judge("fit")[1] or P.FIT_SYS
     return _run(system, P.fit_user(question, depth, answer), model)

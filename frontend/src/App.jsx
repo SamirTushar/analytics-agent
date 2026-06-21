@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
-import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft, Pencil, X } from "lucide-react";
+import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft, Pencil, X, DollarSign } from "lucide-react";
 import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig } from "./api.js";
 
 const ORG_MEMORY = [
@@ -371,6 +371,7 @@ export default function App(){
               <button className={"tab"+(tab==="context"?" on":"")} onClick={()=>setTab("context")}><Layers size={14}/>Context</button>
               <button className={"tab"+(tab==="evals"?" on":"")} onClick={()=>setTab("evals")}><Scale size={14}/>Evals</button>
               <button className={"tab"+(tab==="trace"?" on":"")} onClick={()=>setTab("trace")}><Activity size={14}/>Trace</button>
+              <button className={"tab"+(tab==="cost"?" on":"")} onClick={()=>setTab("cost")}><DollarSign size={14}/>Cost</button>
               <button className={"tab"+(tab==="memory"?" on":"")} onClick={()=>setTab("memory")}><Brain size={14}/>Memory</button>
               <span style={{flex:1}}></span>
               <button className="iconbtn" onClick={()=>setFull(f=>!f)}>{full?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
@@ -454,11 +455,26 @@ export default function App(){
               </div>)}
 
               {tab==="trace"&&(<div>
-                <p className="sech">OpenTelemetry spans · invoke_agent</p>
-                {(()=>{const total=activeRun.trace[0].ms||1;const col=k=>k==="root"?"#C9BFAE":k==="chat"?"var(--clay)":k==="tool"?"var(--sage)":k==="judge"?"var(--slate)":"#B5AC9A";return activeRun.trace.map((s,i)=>(<div key={i} className="span-row"><span className="span-name mono" style={{paddingLeft:s.kind==="root"?0:12}}>{s.name}</span><span className="span-track"><span className="span-bar" style={{left:`${(s.start/total)*100}%`,width:`${Math.max(1.5,(s.ms/total)*100)}%`,background:col(s.kind)}}/></span><span className="span-meta mono">{s.ms}ms{s.toks?` · ${s.toks}t`:""}</span></div>));})()}
+                <p className="sech">OpenTelemetry spans · invoke_agent <span className="badge" style={{marginLeft:6}}>{activeRun.latencyMs}ms · ${(activeRun.cost||0).toFixed(4)}</span></p>
+                {(()=>{const total=activeRun.trace[0].ms||1;const col=k=>k==="root"?"#C9BFAE":k==="chat"?"var(--clay)":k==="tool"?"var(--sage)":k==="judge"?"var(--slate)":"#B5AC9A";return activeRun.trace.map((s,i)=>(<div key={i} className="span-row"><span className="span-name mono" style={{paddingLeft:s.kind==="root"?0:12,color:s.error?"var(--wine)":undefined}}>{s.error?"⚠ ":""}{s.name}</span><span className="span-track"><span className="span-bar" style={{left:`${(s.start/total)*100}%`,width:`${Math.max(1.5,(s.ms/total)*100)}%`,background:s.error?"var(--wine)":col(s.kind)}}/></span><span className="span-meta mono">{s.ms}ms{s.toks?` · ${s.toks}t`:""}{s.cost?` · $${s.cost.toFixed(4)}`:""}</span></div>));})()}
                 <p className="sech" style={{marginTop:18}}>Semantic resolution</p>
                 {activeRun.semantic.map((h,i)=>(<div key={i} className="arow"><BookOpen size={13} color="var(--clay)"/><span className="mono" style={{fontSize:11.5}}>{h}</span></div>))}
               </div>)}
+
+              {tab==="cost"&&(()=>{const runs=(chat.messages||[]).filter(m=>m.run).map(m=>m.run);const tCost=runs.reduce((a,r)=>a+(r.cost||0),0);const tTok=runs.reduce((a,r)=>a+((r.trace&&r.trace[0]&&r.trace[0].toks)||0),0);const aLat=runs.length?Math.round(runs.reduce((a,r)=>a+(r.latencyMs||0),0)/runs.length):0;return(<div>
+                <p className="sech">This conversation · cost &amp; usage</p>
+                <div className="align">
+                  <div><div className="n">${tCost.toFixed(4)}</div><div className="l">total cost</div></div>
+                  <div><div className="n">{tTok.toLocaleString()}</div><div className="l">tokens</div></div>
+                  <div><div className="n">{runs.length}</div><div className="l">questions</div></div>
+                  <div><div className="n">{aLat}ms</div><div className="l">avg latency</div></div>
+                </div>
+                <p className="sech" style={{marginTop:14}}>Per question</p>
+                <table><thead><tr><th>question</th><th style={{textAlign:"right"}}>tokens</th><th style={{textAlign:"right"}}>cost</th><th style={{textAlign:"right"}}>latency</th></tr></thead><tbody>
+                  {runs.map((r,i)=>(<tr key={i}><td>{(r.question||"").slice(0,42)}</td><td className="num">{((r.trace&&r.trace[0]&&r.trace[0].toks)||0).toLocaleString()}</td><td className="num">${(r.cost||0).toFixed(4)}</td><td className="num">{r.latencyMs||0}ms</td></tr>))}
+                </tbody></table>
+                <div className="crit" style={{marginTop:10}}>Per-answer cost lives in Trace; this is the running total for the chat. System-wide cost &amp; percentiles are in the Ops dashboard.</div>
+              </div>);})()}
 
               {tab==="memory"&&(<div>
                 <div className="subtabs">

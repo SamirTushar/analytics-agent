@@ -57,6 +57,8 @@ class Span(BaseModel):
     ms: int
     kind: str  # root | chat | tool | judge | util
     toks: int = 0
+    cost: float = 0.0   # USD for this span
+    error: bool = False
 
 
 class Plan(BaseModel):

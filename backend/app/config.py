@@ -39,3 +39,15 @@ DEFAULT_ASOF = os.getenv("DEFAULT_ASOF", "2018-03-31")
 
 REGIONS = ["Europe", "LATAM", "Pacific Asia", "USCA", "Africa"]
 CATEGORIES = ["Apparel", "Electronics", "Fan Shop", "Golf", "Outdoors"]
+
+# --- cost model (USD per 1M tokens; from the Claude API reference). Swappable. ---
+PRICES = {
+    "claude-sonnet-4-6": {"in": 3.0, "out": 15.0},
+    "claude-opus-4-8": {"in": 5.0, "out": 25.0},
+    "claude-haiku-4-5": {"in": 1.0, "out": 5.0},
+}
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    p = PRICES.get(model, {"in": 3.0, "out": 15.0})
+    return round((input_tokens * p["in"] + output_tokens * p["out"]) / 1_000_000, 6)
