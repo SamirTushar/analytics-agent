@@ -43,19 +43,25 @@ NL2SQL_RULES = (
 
 
 def nl2sql_user(question: str, schema_text: str, as_of: str,
-                semantic_defs: Optional[List[str]] = None) -> str:
-    defs = ""
+                semantic_defs: Optional[List[str]] = None,
+                org_facts: Optional[List[str]] = None,
+                history: Optional[str] = None,
+                fewshot: bool = True) -> str:
+    parts = [f"Schema:\n{schema_text}\n"]
+    if org_facts:
+        parts.append("Org context (read-only reference):\n" + "\n".join(f"- {o}" for o in org_facts) + "\n")
     if semantic_defs:
-        defs = "Semantic definitions in scope:\n" + "\n".join(f"- {d}" for d in semantic_defs) + "\n\n"
-    return (
-        f"Schema:\n{schema_text}\n\n"
-        f"{defs}"
-        f"{NL2SQL_RULES.format(as_of=as_of)}\n"
-        f"Few-shot examples:\n{FEWSHOT}\n\n"
-        f"Question: {question}\n"
-        f"As-of date: {as_of}\n\n"
+        parts.append("Semantic definitions in scope:\n" + "\n".join(f"- {d}" for d in semantic_defs) + "\n")
+    if history:
+        parts.append("Conversation so far:\n" + history + "\n")
+    parts.append(NL2SQL_RULES.format(as_of=as_of))
+    if fewshot:
+        parts.append("Few-shot examples:\n" + FEWSHOT + "\n")
+    parts.append(
+        f"Question: {question}\nAs-of date: {as_of}\n\n"
         "Produce the SQL and a short human label for the result table."
     )
+    return "\n".join(parts)
 
 
 def narrate_user(question: str, depth: str, as_of: str, data_lines: str) -> str:

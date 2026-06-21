@@ -16,22 +16,17 @@ from typing import List, Optional, Tuple
 from agent import depth as depth_mod
 from agent import llm, prompts, sql_guard
 from agent.contracts import (
-    Block,
-    ContextManifest,
     JudgeVerdict,
     Plan,
     ResultRow,
     RunRecord,
 )
 from app import config
+from context import assembler
 from data_layer.duckdb_client import DuckDBClient
 from observe.tracing import Tracer
 
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
-
-
-def _approx_tokens(s: str) -> int:
-    return max(0, len(s or "") // 4)
 
 
 def _resolve_as_of(question: str, override: Optional[str]) -> str:
@@ -73,23 +68,6 @@ def _data_lines(result: List[ResultRow]) -> str:
     return "\n".join(f"{r.label}: {r.value:,.2f}" for r in result[:25])
 
 
-def _stage1_context(question: str, schema_text: str, nl2sql_user: str) -> ContextManifest:
-    """A minimal but real manifest so the Context tab renders. Stage 2 replaces this
-    with the budget-fitting Context Assembler."""
-    blocks = [
-        Block(name="System instructions", tokens=_approx_tokens(prompts.SYS_INSTR),
-              included=True, text=prompts.SYS_INSTR),
-        Block(name="Retrieved schema (orders)", tokens=_approx_tokens(schema_text),
-              included=True, text=schema_text),
-        Block(name="Few-shot exemplars (2)", tokens=_approx_tokens(prompts.FEWSHOT),
-              included=True, text=prompts.FEWSHOT),
-        Block(name="User question", tokens=_approx_tokens(question), included=True,
-              text=question),
-    ]
-    used = sum(b.tokens for b in blocks)
-    return ContextManifest(limit=config.TOKEN_BUDGET, used=used, blocks=blocks)
-
-
 _PLACEHOLDER = "Not yet enabled at this build stage."
 
 
@@ -104,15 +82,25 @@ def run_turn(question: str, as_of: Optional[str] = None,
     with tracer.span("semantic_resolve", "util"):
         semantic: List[str] = []
 
-    # 2. mask (Stage 4) — placeholder
+    # 2. memory assemble + context fit (Context Assembler). History is empty until
+    #    Stage 5; org facts are read-only reference injected as context.
+    asm = assembler.assemble(
+        schema_text, semantic_defs=semantic, history=None, budget=config.TOKEN_BUDGET
+    )
+
+    # 3. mask (Stage 4) — placeholder
     with tracer.span("mask", "util"):
         masked = False
 
-    # 3. depth calibration
+    # 4. depth calibration
     depth, depth_rationale = depth_mod.choose_depth(question)
 
-    # 4. NL->SQL
-    user_prompt = prompts.nl2sql_user(question, schema_text, as_of_val, semantic)
+    # 5. NL->SQL — built from exactly the blocks the manifest marks included
+    user_prompt = prompts.nl2sql_user(
+        question, asm.schema_text, as_of_val,
+        semantic_defs=asm.semantic, org_facts=asm.org,
+        history=asm.history, fewshot=asm.fewshot,
+    )
     with tracer.span("chat · nl→sql", "chat") as sp:
         plan, it, ot = llm.structured(prompts.SYS_INSTR, user_prompt, Plan, max_tokens=700)
         sp.toks = it + ot
@@ -154,8 +142,6 @@ def run_turn(question: str, as_of: Optional[str] = None,
     outcomeV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
     fitV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
 
-    context = _stage1_context(question, schema_text, user_prompt)
-
     return RunRecord(
         question=question,
         asOf=as_of_val,
@@ -169,7 +155,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         narrative=narrative,
         outcomeV=outcomeV,
         fitV=fitV,
-        context=context,
+        context=asm.manifest,
         memoryDelta=[],   # Stage 5
         learned="",        # Stage 5
         assertions=[],     # Stage 4
