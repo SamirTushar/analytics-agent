@@ -68,3 +68,7 @@ export async function getEvalsCatalog() {
 export async function getDisagreements() {
   return j(await fetch(`${API_BASE}/review/disagreements`));
 }
+
+export async function getOpsUsage() {
+  return j(await fetch(`${API_BASE}/ops/usage`));
+}

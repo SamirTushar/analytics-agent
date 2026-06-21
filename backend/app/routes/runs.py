@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 
 from app import deps
 from evals import error_analysis
+from observe import ops
 
 router = APIRouter()
 
@@ -12,6 +13,11 @@ router = APIRouter()
 @router.get("/runs/analysis")
 def runs_analysis() -> dict:
     return error_analysis.analyze()
+
+
+@router.get("/ops/usage")
+def ops_usage() -> dict:
+    return ops.usage()
 
 
 @router.get("/runs/{run_id}")

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 if __name__ == "__main__" and __package__ is None:  # allow `python evals/l2/alignment.py`
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))

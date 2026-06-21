@@ -39,9 +39,14 @@ class RunStore:
 
     def list(self, limit: int = 200) -> List[dict]:
         rows = self.con.execute(
-            "SELECT payload_json FROM runs ORDER BY id DESC LIMIT ?", (limit,)
+            "SELECT payload_json, created_at FROM runs ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
-        return [json.loads(r["payload_json"]) for r in rows]
+        out = []
+        for r in rows:
+            p = json.loads(r["payload_json"])
+            p.setdefault("created_at", r["created_at"])  # for time-series aggregation
+            out.append(p)
+        return out
 
     def add_feedback(self, run_id: int, signal: str) -> None:
         self.con.execute(

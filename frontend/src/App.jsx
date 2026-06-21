@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft, Pencil, X, DollarSign } from "lucide-react";
-import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig, getEvalsCatalog, getDisagreements } from "./api.js";
+import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig, getEvalsCatalog, getDisagreements, getOpsUsage } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
@@ -170,6 +170,8 @@ export default function App(){
   async function openStudioEdit(asset,title){ try{ const d=await getConfig(asset); setStudioEdit({asset,title,text:d.content||"",version:d.version}); }catch(_){} }
   async function saveStudio(){ if(!studioEdit) return; setStudioBusy(true); try{ await putConfig(studioEdit.asset,studioEdit.text,"edited in Studio"); setStudioEdit(null); await loadStudio(); }catch(_){}finally{ setStudioBusy(false);} }
   async function loadDisagreements(){ setDisagreements("loading"); try{ const d=await getDisagreements(); setDisagreements(d.items||[]); }catch(_){ setDisagreements([]);} }
+  const [ops,setOps]=useState(null);
+  useEffect(()=>{ if(view==="ops") getOpsUsage().then(setOps).catch(()=>{}); },[view]);
   const nid=useRef(2),rid=useRef(1);
   const chat=chats.find(c=>c.id===activeId)||chats[0];
   const addMsg=(m)=>setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:[...c.messages,m],title:c.title==="New chat"&&m.role==="user"?m.content.slice(0,40):c.title}:c));
@@ -326,6 +328,7 @@ export default function App(){
         <button className="newbtn" onClick={newChat}><Plus size={16}/>New chat</button>
         <button className={"revbtn"+(view==="review"?" on":"")} onClick={()=>setView("review")}><ClipboardCheck size={15}/>Eval review<span className="countpill">{labeledCount}/{reviewCases.length}</span></button>
         <button className={"revbtn"+(view==="studio"?" on":"")} onClick={()=>setView("studio")}><Layers size={15}/>Studio</button>
+        <button className={"revbtn"+(view==="ops"?" on":"")} onClick={()=>setView("ops")}><Activity size={15}/>Ops</button>
         <div className="chatlist">{chats.map(c=>(<div key={c.id} className={"chatitem"+(c.id===activeId&&view==="chat"?" on":"")} onClick={()=>openChat(c.id)}><MessageSquare size={14}/><span>{c.title}</span></div>))}</div>
         <div className="eyebrow" style={{padding:"8px"}}>Ask anything about the orders data</div>
       </div>
@@ -398,6 +401,38 @@ export default function App(){
                 </div>
               ))}
             </div>
+          </div>)}
+        </div></div>
+      ):view==="ops"?(
+        <div className="review"><div className="rmax">
+          <button className="openchip" onClick={()=>setView("chat")} style={{marginTop:0,marginBottom:14}}><ArrowLeft size={13}/>Back to chat</button>
+          <h1 className="serif" style={{fontSize:24,fontWeight:500,margin:"0 0 6px"}}>Ops · system-wide usage</h1>
+          <div className="crit" style={{marginBottom:16,maxWidth:620}}>Aggregate cost, latency percentiles, and error rate across every interaction. Percentiles and trends are aggregate — a single answer can't have a P95 (that lives in Trace).</div>
+          {!ops?<div className="empty-tab">Loading…</div>:(<div>
+            <div className="align" style={{flexWrap:"wrap"}}>
+              <div><div className="n">${ops.total_cost.toFixed(4)}</div><div className="l">total cost</div></div>
+              <div><div className="n">{ops.questions}</div><div className="l">questions</div></div>
+              <div><div className="n">{ops.total_tokens.toLocaleString()}</div><div className="l">tokens</div></div>
+              <div><div className="n">{ops.p95_latency_ms}ms</div><div className="l">P95 latency</div></div>
+              <div><div className="n">{ops.p99_latency_ms}ms</div><div className="l">P99 latency</div></div>
+              <div><div className="n">{(ops.error_rate*100).toFixed(1)}%</div><div className="l">error rate</div></div>
+            </div>
+            <p className="sech" style={{marginTop:14}}>Cost trend by day</p>
+            <div style={{height:180}}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={ops.cost_trend} margin={{top:4,right:8,left:-8,bottom:4}}>
+                  <XAxis dataKey="day" tick={{fill:"#6E675C",fontSize:10}}/>
+                  <YAxis tick={{fill:"#6E675C",fontSize:10}} tickFormatter={v=>"$"+v.toFixed(2)}/>
+                  <Tooltip cursor={{fill:"rgba(193,95,60,.07)"}} contentStyle={{background:"#FCFBF7",border:"1px solid #E4DFD3",borderRadius:8,fontSize:12}} formatter={v=>"$"+Number(v).toFixed(4)}/>
+                  <Bar dataKey="cost" radius={[4,4,0,0]} fill="#C15F3C"/>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <p className="sech" style={{marginTop:14}}>Token burn by model</p>
+            <table><thead><tr><th>model</th><th style={{textAlign:"right"}}>questions</th><th style={{textAlign:"right"}}>tokens</th><th style={{textAlign:"right"}}>cost</th></tr></thead><tbody>
+              {Object.entries(ops.token_burn_by_model).map(([m,v])=>(<tr key={m}><td className="mono">{m}</td><td className="num">{v.questions}</td><td className="num">{v.tokens.toLocaleString()}</td><td className="num">${v.cost.toFixed(4)}</td></tr>))}
+            </tbody></table>
+            <div className="crit" style={{marginTop:10}}>questions/day {ops.questions_per_day} · avg latency {ops.avg_latency_ms}ms</div>
           </div>)}
         </div></div>
       ):(
