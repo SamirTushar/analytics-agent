@@ -6,7 +6,6 @@ resolution" list.
 """
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -43,7 +42,16 @@ class SemanticModel:
         return name in self.dimensions
 
 
-@lru_cache(maxsize=1)
+# Cache keyed by active version so an in-place edit takes effect on the next turn
+# without a restart (a new save → new version id → cache miss → re-parse).
+_cache: Dict[int, "SemanticModel"] = {}
+
+
 def load() -> SemanticModel:
-    with open(_PATH) as f:
-        return SemanticModel(yaml.safe_load(f))
+    from store import config_store  # lazy to avoid import-order coupling
+    version, text = config_store.get_active_semantic()
+    if not text:
+        text = _PATH.read_text()  # fallback to the on-disk seed
+    if version not in _cache:
+        _cache[version] = SemanticModel(yaml.safe_load(text) or {})
+    return _cache[version]

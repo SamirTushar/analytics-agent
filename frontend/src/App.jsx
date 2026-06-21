@@ -159,7 +159,7 @@ export default function App(){
     setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:c.messages.map(m=>m.run&&m.run.id===oldId?{...m,content:run.narrative,run}:m)}:c));
   }
   async function saveAndRerun(){ setEditBusy(true); try{ await putConfig(editAsset,editText,"edited in chat"); await rerunCurrent(); setEditAsset(null);}catch(e){/* keep editor open on error */}finally{ setEditBusy(false);} }
-  const editableAsset=(name)=> name.startsWith("System instructions")?["prompt","System prompt"]:null;  // semantic pencil enabled in Step 3
+  const editableAsset=(name)=> name.startsWith("System instructions")?["prompt","System prompt"]:name.startsWith("Semantic definitions")?["semantic","Semantic layer (YAML)"]:null;
   const nid=useRef(2),rid=useRef(1);
   const chat=chats.find(c=>c.id===activeId)||chats[0];
   const addMsg=(m)=>setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:[...c.messages,m],title:c.title==="New chat"&&m.role==="user"?m.content.slice(0,40):c.title}:c));
