@@ -607,7 +607,7 @@ export default function App(){
                     <option value="">failure mode…</option>{FAILMODES.map(m=>(<option key={m} value={m}>{m}</option>))}
                   </select>
                 </div>
-                <textarea className="mlarea" placeholder="open-coding note / critique…" value={a.note||""} onChange={e=>labelTrace(tDetail.id,a.verdict,e.target.value,a.failure_mode||"")}/>
+                <textarea className="mlarea" placeholder="open-coding note / critique…" value={a.note||""} onChange={e=>setTDetail(d=>({...d,annotation:{...(d.annotation||{}),note:e.target.value}}))} onBlur={e=>labelTrace(tDetail.id,a.verdict,e.target.value,a.failure_mode||"")}/>
                 <div style={{display:"flex",gap:8,marginTop:8,alignItems:"center"}}>
                   <button className="mlbtn" onClick={makeEvalFromTrace}>Make this an eval →</button>
                   {makeEvalMsg&&<span className="crit">{makeEvalMsg.error?("⚠ "+makeEvalMsg.error):`✓ added regression case + scaffolded judge "${makeEvalMsg.judge_id}" (v${makeEvalMsg.judge_version})`}</span>}

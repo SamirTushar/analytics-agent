@@ -39,7 +39,9 @@ def list_traces(dim: Optional[str] = None, verdict: Optional[str] = None,
                 limit: int = 500) -> dict:
     store = deps.get_runs()
     ann = store.annotations()
-    rows = [_slim(r, ann) for r in store.list(limit=limit)]
+    allrows = [_slim(r, ann) for r in store.list(limit=limit)]
+    dims = sorted({x["genDim"] for x in allrows if x["genDim"]})
+    rows = allrows
     if dim:
         rows = [x for x in rows if x["genDim"] == dim]
     if verdict:
@@ -51,8 +53,13 @@ def list_traces(dim: Optional[str] = None, verdict: Optional[str] = None,
     if q:
         ql = q.lower()
         rows = [x for x in rows if ql in x["question"].lower()]
-    dims = sorted({x["genDim"] for x in [_slim(r, ann) for r in store.list(limit=limit)] if x["genDim"]})
     return {"traces": rows, "count": len(rows), "dims": dims}
+
+
+@router.get("/traces/error-analysis")
+def error_analysis_tags() -> dict:
+    from evals import error_analysis
+    return error_analysis.tags()
 
 
 @router.get("/traces/{run_id}")

@@ -67,6 +67,23 @@ def _rate(rows: List[tuple]) -> Dict[str, dict]:
     return out
 
 
+def tags() -> dict:
+    """Failure-mode tag breakdown over the cockpit's open-coded labels (the human
+    Find-the-pattern + Count station): count + failure-rate per mode, sorted by
+    frequency. Distinct from analyze() (which buckets judge verdicts by dimension)."""
+    from collections import Counter
+
+    from store.run_store import RunStore
+    ann = RunStore().annotations()
+    labeled = [a for a in ann.values() if a.get("verdict")]
+    total = len(labeled)
+    modes = Counter((a.get("failure_mode") or "untagged")
+                    for a in labeled if a.get("verdict") == "FAIL")
+    out = [{"mode": m, "count": c, "rate": round(c / total, 3) if total else 0.0}
+           for m, c in modes.most_common()]
+    return {"modes": out, "labeled": total, "fails": sum(modes.values())}
+
+
 def analyze() -> dict:
     runs = RunStore().list(limit=1000)
     by_metric, by_qtype, by_window, by_shape = [], [], [], []
