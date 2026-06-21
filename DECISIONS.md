@@ -40,4 +40,20 @@ default and keep going" rule. Each entry: decision · why.
   one-line redirect (no data dump, no invented grain). Keeps the fix prompt-driven + one small pipeline
   branch rather than a brittle keyword list.
 
+## Lap one (M5) — notes
+- Two bugs found + fixed mid-build (no milestone left broken): (1) `UnboundLocalError` —
+  `narrate_payload` was unset in the new refuse/grain branch; initialized it with the other
+  pre-branch defaults. (2) Judges truncated at `max_tokens=400` (groundedness lists claims → JSON
+  cut off → N/A); raised the judge ceiling to 700.
+- **Flagged regression (not chased — out of scope tonight):** the answer-contract tightening that
+  fixed over-talk appears to drop parts of multi-part answers (outcome FAIL multi-part 25%→75%,
+  ambiguous 0%→67%; small n). Recorded in `lap-01-report.md`; next lap should add a completeness
+  guard/judge (J2). Per scope guard, only the three named failures were fixed tonight.
+- The two M4-scaffolded test judges (`fm_wrong_grain`, `fm_over_talk`) were left ACTIVE — they're
+  legitimately part of the suite (the cockpit made them) and the lap report doesn't depend on them.
+  They can be rolled back via config_store if undesired.
+- After-lap cost ~$2.59 (7 active judges/turn); before-lap ~$1.17 (2 judges). Total lap ~$3.8.
+
 ## (Log any milestone failures + the last good commit here as the run proceeds.)
+All milestones M1–M5 passed their verification; no milestone left broken. Last good commit advances
+per milestone (see git log).

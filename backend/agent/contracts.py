@@ -76,6 +76,8 @@ class Plan(BaseModel):
     sql: str
     label: str  # table/chart header, e.g. "Sales by region"
     chart_label: str = "bar"  # bar | line | none
+    mode: str = "answer"      # answer | refuse | grain
+    reason: str = ""          # short reason when mode != answer (drives the redirect)
 
 
 class RunRecord(BaseModel):

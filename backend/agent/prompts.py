@@ -16,7 +16,12 @@ SYS_INSTR = (
     "Use only metrics defined in the semantic layer. Never expose customer PII.\n"
     "Answer contract: lead with the headline and one so-what; do NOT re-list every figure the "
     "chart and table already show; do NOT include SQL or code blocks in the answer (the SQL is "
-    "shown separately in the Evals/Trace tabs). Keep the length matched to the chosen depth."
+    "shown separately in the Evals/Trace tabs). Keep the length matched to the chosen depth.\n"
+    "Refusal: if a request is out of scope for the orders data, decline in ONE line and redirect "
+    "to what you can do — do NOT run a query or dump data.\n"
+    "Grain guard: the data is at region/market level — there is no country, city, zip, store, or "
+    "salesperson breakdown. If asked below the available grain, say so and offer region/market "
+    "instead; never invent or silently substitute a finer grain."
 )
 
 # Curated NL->SQL exemplars (few-shot). Kept short and representative.
@@ -41,6 +46,14 @@ NL2SQL_RULES = (
     "- For a 'top N' question, add LIMIT N.\n"
     "- The metric column should be the LAST column in the projection; the label dimension first.\n"
     "- 'margin' means SUM(profit)/SUM(sales); 'late' means late_delivery_risk = 1.\n"
+    "Mode (set this in your output):\n"
+    "- mode='refuse', sql='' if the question is out-of-scope (not answerable from the orders "
+    "columns: order_date, region, market, category, product, customer, sales, profit, "
+    "late_delivery_risk) — e.g. weather, editing orders, company facts. Put a one-line redirect in `reason`.\n"
+    "- mode='grain', sql='' if it asks for a dimension NOT in the schema (country, city, zip, "
+    "store, salesperson, …). Put a one-line note in `reason` naming the finest available grain "
+    "(region or market).\n"
+    "- mode='answer' otherwise.\n"
 )
 
 

@@ -30,7 +30,7 @@ def _run(system: str, user: str, model: str = None):
     """Returns (JudgeVerdict, input_tokens, output_tokens) so spans can carry cost."""
     try:
         out, it, ot = llm.structured(system, user, _JudgeOut, model=model or config.MODEL_JUDGE,
-                                     max_tokens=400)
+                                     max_tokens=700)
         return JudgeVerdict(verdict=_normalize(out.verdict), critique=out.critique.strip()), it, ot
     except Exception as e:
         return JudgeVerdict(verdict="N/A", critique=f"judge error: {e}"), 0, 0

@@ -128,48 +128,69 @@ def run_turn(question: str, as_of: Optional[str] = None,
         sp.cost = config.cost_usd(config.MODEL_AGENT, it, ot)
     sql = plan.sql.strip().rstrip(";")
     label = plan.label or "Result"
+    mode = plan.mode if plan.mode in ("answer", "refuse", "grain") else "answer"
 
-    # 5. execute (guard, then run on real data via the tool)
     result: List[ResultRow] = []
     exec_error = ""
-    ok, reason = sql_guard.validate(sql)
-    with tracer.span("execute_tool · duckdb", "tool") as sp:
-        if ok:
-            try:
-                cols, rows = db.run_select(sql)
-                result = _result_rows(cols, rows)
-            except Exception as e:  # invalid SQL at runtime
-                exec_error = str(e).splitlines()[0] if str(e) else "query failed"
-        else:
-            exec_error = reason
-        sp.error = bool(exec_error)
+    masked = False
+    data_lines = ""
+    narrate_payload = ""
 
-    # 5b. mask result labels if the query touched PII columns. SQL already ran on
-    #     real data; we tokenize labels before they enter the narrate prompt.
-    pii_query = bool(re.search(r"customer_name|customer_email", sql, re.I))
-    masked = bool(pii_query and result)
-    if masked:
-        data_lines = "\n".join(
-            f"{vault.tokenize(r.label)}: {r.value:,.2f}" for r in result[:25]
+    if mode != "answer":
+        # Grain guard / refusal: no execution, no data dump — a clean one-line redirect.
+        sql = ""
+        with tracer.span("execute_tool · duckdb", "tool"):
+            pass
+        _default = (
+            "That's outside what I can answer from the orders data — I can help with sales, profit, "
+            "margin, order counts and late deliveries, by region, market, category, product, or customer."
+            if mode == "refuse" else
+            "That grain isn't in the data — orders are recorded at region/market level, not finer. "
+            "I can show this by region or market instead."
         )
+        narrative = (plan.reason or "").strip() or _default
+        with tracer.span(f"chat · answer ({mode})", "chat"):
+            pass
     else:
-        data_lines = _data_lines(result)
-    narrate_payload = prompts.narrate_user(question, depth, as_of_val, data_lines, person_facts)
+        # 5. execute (guard, then run on real data via the tool)
+        ok, reason = sql_guard.validate(sql)
+        with tracer.span("execute_tool · duckdb", "tool") as sp:
+            if ok:
+                try:
+                    cols, rows = db.run_select(sql)
+                    result = _result_rows(cols, rows)
+                except Exception as e:  # invalid SQL at runtime
+                    exec_error = str(e).splitlines()[0] if str(e) else "query failed"
+            else:
+                exec_error = reason
+            sp.error = bool(exec_error)
 
-    # 6. narrate (depth-calibrated)
-    with tracer.span(f"chat · answer (depth: {depth})", "chat") as sp:
-        if exec_error:
-            narrative = (
-                f"I couldn't run a valid query for that ({exec_error}). "
-                "Try rephrasing in terms of sales, profit, margin, regions, categories, or customers."
+        # 5b. mask result labels if the query touched PII columns. SQL already ran on
+        #     real data; we tokenize labels before they enter the narrate prompt.
+        pii_query = bool(re.search(r"customer_name|customer_email", sql, re.I))
+        masked = bool(pii_query and result)
+        if masked:
+            data_lines = "\n".join(
+                f"{vault.tokenize(r.label)}: {r.value:,.2f}" for r in result[:25]
             )
-        elif not result:
-            narrative = "That query returned no rows for the given period, so there's nothing to report."
         else:
-            narrative, it, ot = llm.text(system_prompt, narrate_payload, max_tokens=600)
-            sp.toks = it + ot
-            sp.cost = config.cost_usd(config.MODEL_AGENT, it, ot)
-            narrative = vault.unmask(narrative)  # restore real values for the user's view
+            data_lines = _data_lines(result)
+        narrate_payload = prompts.narrate_user(question, depth, as_of_val, data_lines, person_facts)
+
+        # 6. narrate (depth-calibrated)
+        with tracer.span(f"chat · answer (depth: {depth})", "chat") as sp:
+            if exec_error:
+                narrative = (
+                    f"I couldn't run a valid query for that ({exec_error}). "
+                    "Try rephrasing in terms of sales, profit, margin, regions, categories, or customers."
+                )
+            elif not result:
+                narrative = "That query returned no rows for the given period, so there's nothing to report."
+            else:
+                narrative, it, ot = llm.text(system_prompt, narrate_payload, max_tokens=600)
+                sp.toks = it + ot
+                sp.cost = config.cost_usd(config.MODEL_AGENT, it, ot)
+                narrative = vault.unmask(narrative)  # restore real values for the user's view
 
     # 7. judges — Outcome (primary) + response-fit. Judges never see raw PII: pass
     #    the masked data + a masked copy of the answer; unmask the critique for display.
@@ -251,6 +272,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         trace=trace,
         promptVersion=prompt_version,
         semanticVersion=semantic_version,
+        mode=mode,
         judges=run_judges,
         cost=trace[0].cost if trace else 0.0,
         latencyMs=trace[0].ms if trace else 0,

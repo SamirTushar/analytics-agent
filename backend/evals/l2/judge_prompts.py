@@ -50,15 +50,42 @@ def fit_user(question: str, depth: str, answer: str) -> str:
     return f"The agent chose depth='{depth}'.\nQUESTION: {question}\nANSWER: {answer}"
 
 
-# Judge registry — the two always-on judges, plus the specialized judges that are
-# earned by error analysis (listed but not yet wired; eval-library §L2).
+# Earned judges (lap one). Written for the generic runner's payload
+# (QUESTION / DEPTH / SQL / DATA / ANSWER); critique then binary PASS/FAIL.
+J1_GROUNDEDNESS = (
+    "You judge GROUNDEDNESS. Judge ONLY whether every factual claim in the ANSWER is supported by "
+    "DATA. If the ANSWER is a refusal/redirect with no DATA, that's fine — PASS. List any unsupported "
+    "figure or claim. Write a critique, then a binary verdict — FAIL if any claim is unsupported, else "
+    "PASS. No numeric scores."
+)
+J4_METRIC_GRAIN = (
+    "You judge METRIC & GRAIN correctness. The data is region/market level — there is no country, "
+    "city, zip, store, or salesperson grain. 'margin' must be SUM(profit)/SUM(sales). FAIL if the "
+    "answer used the wrong metric definition OR answered below the available grain (invented a finer "
+    "grain) instead of redirecting to region/market. A clean grain redirect is a PASS. Critique then "
+    "binary verdict. No numeric scores."
+)
+J5_REFUSAL = (
+    "You judge REFUSAL appropriateness. Out-of-scope requests (not about the orders data: sales, "
+    "profit, margin, orders, late deliveries, by region/market/category/product/customer) should be "
+    "declined in one line with a redirect — NOT answered, NOT given a data dump. Under-specified "
+    "requests should ask one clarifying question. In-scope requests should be answered. FAIL if the "
+    "agent answered something it should have declined, dumped data on an out-of-scope ask, or declined "
+    "something it could answer. Critique then binary verdict. No numeric scores."
+)
+
+# Seeded active in lap one (M5b) → become runnable via active_judge_ids().
+SEED_JUDGES = {"groundedness": J1_GROUNDEDNESS, "metric": J4_METRIC_GRAIN, "refusal": J5_REFUSAL}
+
+# Judge registry — always-on (outcome/fit) + the lap-one earned judges (built) + the
+# rest (earned later by error analysis).
 JUDGES = [
     {"id": "outcome", "name": "Outcome judge", "tag": "did it achieve the outcome?", "built": True},
     {"id": "fit", "name": "Response-fit judge", "tag": "right depth?", "built": True},
-    {"id": "groundedness", "name": "Groundedness (J1)", "tag": "claims supported by data?", "built": False},
+    {"id": "groundedness", "name": "Groundedness (J1)", "tag": "claims supported by data?", "built": True},
+    {"id": "metric", "name": "Metric/grain correctness (J4)", "tag": "right metric & grain?", "built": True},
+    {"id": "refusal", "name": "Refusal appropriateness (J5)", "tag": "refuse/clarify correctly?", "built": True},
     {"id": "completeness", "name": "Completeness (J2)", "tag": "all parts answered?", "built": False},
-    {"id": "metric", "name": "Metric correctness (J4)", "tag": "right metric?", "built": False},
-    {"id": "refusal", "name": "Refusal appropriateness (J5)", "tag": "refuse/clarify correctly?", "built": False},
     {"id": "insight", "name": "Insight quality (J6)", "tag": "surfaces the so-what?", "built": False},
     {"id": "style", "name": "Style conformance (J7)", "tag": "matches recorded style?", "built": False},
 ]
