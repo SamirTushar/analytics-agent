@@ -24,6 +24,9 @@ from agent.contracts import (
 from app import config
 from context import assembler
 from data_layer.duckdb_client import DuckDBClient
+from evals.l1 import runner as l1_runner
+from evals.l1.assertions import EvalContext
+from masking.vault import Vault
 from observe.tracing import Tracer
 from semantic import model as semantic_model
 
@@ -89,9 +92,10 @@ def run_turn(question: str, as_of: Optional[str] = None,
         schema_text, semantic_defs=semantic, history=None, budget=config.TOKEN_BUDGET
     )
 
-    # 3. mask (Stage 4) — placeholder
+    # 3. mask — initialize the PII vault (masking is applied to result labels before
+    #    the narrate call; the model never sees raw PII).
     with tracer.span("mask", "util"):
-        masked = False
+        vault = Vault()
 
     # 4. depth calibration
     depth, depth_rationale = depth_mod.choose_depth(question)
@@ -122,6 +126,18 @@ def run_turn(question: str, as_of: Optional[str] = None,
         else:
             exec_error = reason
 
+    # 5b. mask result labels if the query touched PII columns. SQL already ran on
+    #     real data; we tokenize labels before they enter the narrate prompt.
+    pii_query = bool(re.search(r"customer_name|customer_email", sql, re.I))
+    masked = bool(pii_query and result)
+    if masked:
+        data_lines = "\n".join(
+            f"{vault.tokenize(r.label)}: {r.value:,.2f}" for r in result[:25]
+        )
+    else:
+        data_lines = _data_lines(result)
+    narrate_payload = prompts.narrate_user(question, depth, as_of_val, data_lines)
+
     # 6. narrate (depth-calibrated)
     with tracer.span(f"chat · answer (depth: {depth})", "chat") as sp:
         if exec_error:
@@ -132,16 +148,24 @@ def run_turn(question: str, as_of: Optional[str] = None,
         elif not result:
             narrative = "That query returned no rows for the given period, so there's nothing to report."
         else:
-            narrative, it, ot = llm.text(
-                prompts.SYS_INSTR,
-                prompts.narrate_user(question, depth, as_of_val, _data_lines(result)),
-                max_tokens=600,
-            )
+            narrative, it, ot = llm.text(prompts.SYS_INSTR, narrate_payload, max_tokens=600)
             sp.toks = it + ot
+            narrative = vault.unmask(narrative)  # restore real values for the user's view
 
     # 7. judges (Stage 7) — honest placeholders
     outcomeV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
     fitV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
+
+    trace = tracer.build()
+
+    # 8. L1 assertions over this turn
+    ctx = EvalContext(
+        question=question, as_of=as_of_val, plan=plan, sql=sql, result=result,
+        narrative=narrative, payload=narrate_payload, depth=depth, semantic=semantic,
+        masked=masked, pii_values=vault.values, vault=vault,
+        trace_text=" ".join(s.name for s in trace), db=db,
+    )
+    assertions = l1_runner.run(ctx)
 
     return RunRecord(
         question=question,
@@ -159,6 +183,6 @@ def run_turn(question: str, as_of: Optional[str] = None,
         context=asm.manifest,
         memoryDelta=[],   # Stage 5
         learned="",        # Stage 5
-        assertions=[],     # Stage 4
-        trace=tracer.build(),
+        assertions=assertions,
+        trace=trace,
     )
