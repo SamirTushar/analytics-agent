@@ -54,6 +54,15 @@ default and keep going" rule. Each entry: decision · why.
   They can be rolled back via config_store if undesired.
 - After-lap cost ~$2.59 (7 active judges/turn); before-lap ~$1.17 (2 judges). Total lap ~$3.8.
 
-## (Log any milestone failures + the last good commit here as the run proceeds.)
-All milestones M1–M5 passed their verification; no milestone left broken. Last good commit advances
-per milestone (see git log).
+## M6 (cleanups) — verified already satisfied, no code change
+- Fullscreen toggle: intact and working (App.jsx `full` state, `.panel.full` CSS, the
+  Maximize2/Minimize2 toggle button on the artifact panel). The doc's "regressed" note predates the
+  current code — nothing to restore. Left as-is.
+- Architecture diagram: already exactly 5 boxes (Analytics Chat · Control · Observability · Shared
+  store · Eval Studio) with plain labels and gutter-routed elbow connectors (redesigned earlier per
+  direct user feedback). Meets "≤5 boxes, readable in 5 seconds." Not re-edited (avoid regressing the
+  approved version).
+
+## Milestone status
+All milestones M1–M6 passed verification; no milestone left broken. Verification subagents after
+M2/M4/M5 all returned PASS. Last good commit advances per milestone (see git log).
