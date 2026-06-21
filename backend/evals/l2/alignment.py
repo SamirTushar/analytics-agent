@@ -52,6 +52,26 @@ def align() -> dict:
             "n": len(labeled), "total": total}
 
 
+def evaluate(cases: List[dict], extra_fewshot: str = "") -> dict:
+    """Precision/recall of J0 over the given labeled cases (FAIL = positive class),
+    optionally with an extra few-shot example injected. Does NOT persist — used by the
+    Eval Studio judge-alignment regression gate to compare baseline vs candidate."""
+    labeled = [c for c in cases if c.get("verdict") in ("PASS", "FAIL")]
+    tp = fp = fn = 0
+    for c in labeled:
+        jv = judges.outcome(c["question"], "(not available)", c["answer"], extra_fewshot=extra_fewshot)[0].verdict
+        human = c["verdict"]
+        if jv == "FAIL" and human == "FAIL":
+            tp += 1
+        elif jv == "FAIL" and human == "PASS":
+            fp += 1
+        elif jv == "PASS" and human == "FAIL":
+            fn += 1
+    precision = tp / (tp + fp) if (tp + fp) else 1.0
+    recall = tp / (tp + fn) if (tp + fn) else 1.0
+    return {"precision": round(precision, 3), "recall": round(recall, 3), "n": len(labeled)}
+
+
 def disagreements() -> List[dict]:
     """Items where the judge's verdict differs from the expert's manual label — the
     actionable view behind a low precision/recall (eval-library / V2 §6)."""

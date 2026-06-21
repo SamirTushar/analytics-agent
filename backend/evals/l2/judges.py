@@ -36,8 +36,10 @@ def _run(system: str, user: str, model: str = None):
         return JudgeVerdict(verdict="N/A", critique=f"judge error: {e}"), 0, 0
 
 
-def outcome(question: str, data_lines: str, answer: str, model: str = None):
+def outcome(question: str, data_lines: str, answer: str, model: str = None, extra_fewshot: str = ""):
     system = config_store.get_active_judge("outcome")[1] or P.OUTCOME_SYS
+    if extra_fewshot:
+        system = system + "\n\nAdditional expert-labeled example:\n" + extra_fewshot
     return _run(system, P.outcome_user(question, data_lines, answer), model)
 
 

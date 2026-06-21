@@ -72,3 +72,25 @@ export async function getDisagreements() {
 export async function getOpsUsage() {
   return j(await fetch(`${API_BASE}/ops/usage`));
 }
+
+// Eval Studio (role-gated via X-Role; not real auth — a demo gate).
+const roleHdr = (role) => ({ "Content-Type": "application/json", "X-Role": role });
+
+export async function getStudioQueue(role) {
+  return j(await fetch(`${API_BASE}/studio/queue`, { headers: roleHdr(role) }));
+}
+export async function getStudioCandidates(role) {
+  return j(await fetch(`${API_BASE}/studio/candidates`, { headers: roleHdr(role) }));
+}
+export async function getStudioLibrary(role) {
+  return j(await fetch(`${API_BASE}/studio/library`, { headers: roleHdr(role) }));
+}
+export async function studioAnnotate(role, body) {
+  return j(await fetch(`${API_BASE}/studio/annotate`, { method: "POST", headers: roleHdr(role), body: JSON.stringify(body) }));
+}
+export async function studioPromote(role, id) {
+  return j(await fetch(`${API_BASE}/studio/promote/${id}`, { method: "POST", headers: roleHdr(role) }));
+}
+export async function studioRollback(role, id) {
+  return j(await fetch(`${API_BASE}/studio/library/${id}/rollback`, { method: "POST", headers: roleHdr(role) }));
+}

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft, Pencil, X, DollarSign, Settings } from "lucide-react";
-import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig, getEvalsCatalog, getDisagreements, getOpsUsage } from "./api.js";
+import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig, getEvalsCatalog, getDisagreements, getOpsUsage, getStudioQueue, getStudioCandidates, getStudioLibrary, studioAnnotate, studioPromote, studioRollback } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
@@ -172,6 +172,16 @@ export default function App(){
   async function loadDisagreements(){ setDisagreements("loading"); try{ const d=await getDisagreements(); setDisagreements(d.items||[]); }catch(_){ setDisagreements([]);} }
   const [ops,setOps]=useState(null);
   useEffect(()=>{ if(view==="ops") getOpsUsage().then(setOps).catch(()=>{}); },[view]);
+  // Eval Studio (role-gated). Role is a demo toggle, sent as X-Role.
+  const [role,setRole]=useState("customer");
+  const [esQueue,setEsQueue]=useState([]); const [esCands,setEsCands]=useState([]); const [esLib,setEsLib]=useState([]);
+  const [annFor,setAnnFor]=useState(null); const [annV,setAnnV]=useState("FAIL"); const [annC,setAnnC]=useState("");
+  const [gateResult,setGateResult]=useState(null); const [esBusy,setEsBusy]=useState(false);
+  async function loadStudioEval(){ if(role==="customer") return; try{ const [q,c,l]=await Promise.all([getStudioQueue(role),getStudioCandidates(role),getStudioLibrary(role)]); setEsQueue(q.items||[]); setEsCands(c.candidates||[]); setEsLib(l.entries||[]);}catch(_){} }
+  useEffect(()=>{ if(view==="evalstudio") loadStudioEval(); },[view,role]);
+  async function submitAnnotation(it){ setEsBusy(true); try{ await studioAnnotate(role,{item_key:it.key,question:it.question,answer:it.answer,dim:it.dim,verdict:annV,critique:annC,reviewer:role}); setAnnFor(null); setAnnC(""); await loadStudioEval();}catch(_){}finally{ setEsBusy(false);} }
+  async function promoteCand(id){ setEsBusy(true); setGateResult(null); try{ const r=await studioPromote(role,id); setGateResult({id,...r}); await loadStudioEval();}catch(e){ setGateResult({id,error:String(e?.message||e)});}finally{ setEsBusy(false);} }
+  async function rollbackEntry(id){ try{ await studioRollback(role,id); await loadStudioEval(); }catch(_){} }
   const nid=useRef(2),rid=useRef(1);
   const chat=chats.find(c=>c.id===activeId)||chats[0];
   const addMsg=(m)=>setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:[...c.messages,m],title:c.title==="New chat"&&m.role==="user"?m.content.slice(0,40):c.title}:c));
@@ -330,6 +340,7 @@ export default function App(){
         <button className={"revbtn"+(view==="studio"?" on":"")} onClick={()=>setView("studio")}><Layers size={15}/>Studio</button>
         <button className={"revbtn"+(view==="ops"?" on":"")} onClick={()=>setView("ops")}><Activity size={15}/>Ops</button>
         <button className={"revbtn"+(view==="settings"?" on":"")} onClick={()=>setView("settings")}><Settings size={15}/>Architecture</button>
+        <button className={"revbtn"+(view==="evalstudio"?" on":"")} onClick={()=>setView("evalstudio")}><Scale size={15}/>Eval Studio</button>
         <div className="chatlist">{chats.map(c=>(<div key={c.id} className={"chatitem"+(c.id===activeId&&view==="chat"?" on":"")} onClick={()=>openChat(c.id)}><MessageSquare size={14}/><span>{c.title}</span></div>))}</div>
         <div className="eyebrow" style={{padding:"8px"}}>Ask anything about the orders data</div>
       </div>
@@ -496,6 +507,60 @@ export default function App(){
           </svg>
           </div>
           <div className="crit" style={{marginTop:10}}>Flywheel: the chat <b>logs</b> every interaction to the shared store; Eval Studio <b>reads</b> them, experts label + critique, the <b>promotion gates</b> admit only good evals; promoted evals harden the chat's judges/assertions. Control surfaces are versioned and injected at query time.</div>
+        </div></div>
+      ):view==="evalstudio"?(
+        <div className="review"><div className="rmax">
+          <button className="openchip" onClick={()=>setView("chat")} style={{marginTop:0,marginBottom:14}}><ArrowLeft size={13}/>Back to chat</button>
+          <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:6}}>
+            <h1 className="serif" style={{fontSize:24,fontWeight:500,margin:0}}>Eval Studio</h1>
+            <span style={{marginLeft:"auto"}} className="crit">role:</span>
+            {["customer","expert","principal"].map(r=>(<button key={r} className={"mlbtn"+(role===r?" pass on":"")} style={{padding:"4px 10px",fontSize:12}} onClick={()=>setRole(r)}>{r}</button>))}
+          </div>
+          <div className="crit" style={{marginBottom:16,maxWidth:640}}>A separate, role-gated product on the shared store. Experts turn logged interactions into a curated, versioned eval library — only evals that clear the promotion gates get in.</div>
+          {role==="customer"?(
+            <div className="scard"><b>Restricted.</b> <span className="crit">Eval Studio requires an expert role. Switch the role above (demo gate — not real auth).</span></div>
+          ):(<div>
+            <div className="scard">
+              <h3><ClipboardCheck size={13} color="var(--clay)"/>Review queue <span className="badge" style={{marginLeft:6}}>{esQueue.length}</span></h3>
+              <div className="crit" style={{marginBottom:8}}>Prioritized: production 👎 → judge↔label disagreement → low-confidence → random.</div>
+              {esQueue.map((it,i)=>(
+                <div key={i} className="revitem" style={{marginBottom:8}}>
+                  <div className="revsum"><span className="revdim">p{it.priority}</span><span style={{flex:1}}>{it.question}</span><span className="badge">{it.reason.slice(0,30)}</span><button className="mlbtn" style={{padding:"3px 9px",fontSize:12}} onClick={()=>{setAnnFor(annFor===it.key?null:it.key);setAnnV("FAIL");setAnnC("");}}>annotate</button></div>
+                  {annFor===it.key&&(<div className="revbody">
+                    <div style={{fontSize:12.5,lineHeight:1.5,marginBottom:8}}><span className="eyebrow">answer</span><br/>{it.answer}</div>
+                    <div style={{display:"flex",gap:8,marginBottom:8}}>
+                      <button className={"mlbtn pass"+(annV==="PASS"?" on":"")} onClick={()=>setAnnV("PASS")}>Pass</button>
+                      <button className={"mlbtn fail"+(annV==="FAIL"?" on":"")} onClick={()=>setAnnV("FAIL")}>Fail</button>
+                    </div>
+                    <textarea className="mlarea" placeholder="Critique — specific, cite a value or rule (few-shot quality)…" value={annC} onChange={e=>setAnnC(e.target.value)}/>
+                    <button className="mlbtn pass on" disabled={esBusy} style={{marginTop:8}} onClick={()=>submitAnnotation(it)}>{esBusy?"Saving…":"Submit candidate"}</button>
+                  </div>)}
+                </div>
+              ))}
+            </div>
+            <div className="scard">
+              <h3><Scale size={13} color="var(--slate)"/>Candidates → promotion gates</h3>
+              <div className="crit" style={{marginBottom:8}}>Promotion is principal-only and separate from review. The judge-alignment regression gate blocks any eval that drops precision/recall on the gold set.</div>
+              {esCands.length?esCands.map(c=>(
+                <div key={c.id} className="revitem" style={{marginBottom:8}}>
+                  <div className="revsum"><span className={"verdict "+(c.verdict==="PASS"?"v-pass":"v-fail")}>{c.verdict}</span><span style={{flex:1}}>{c.question}</span><span className="badge">{c.status}</span>{role==="principal"&&c.status==="candidate"&&<button className="mlbtn" style={{padding:"3px 9px",fontSize:12}} disabled={esBusy} onClick={()=>promoteCand(c.id)}>promote</button>}</div>
+                  {gateResult&&gateResult.id===c.id&&(<div className="revbody">
+                    {gateResult.error?<div className="crit">Error: {gateResult.error}</div>:(<div>
+                      <div style={{fontSize:12.5,marginBottom:6}}><b>{gateResult.promoted?"✓ Promoted to library":"✗ Blocked by gates"}</b></div>
+                      {Object.entries(gateResult.gates||{}).map(([k,g])=>(<div key={k} className="arow" style={{padding:"2px 0"}}>{g.pass?<CheckCircle2 size={13} color="var(--sage)"/>:<XCircle size={13} color="var(--wine)"/>}<span style={{fontSize:12}}>{k}</span><span className="crit" style={{marginLeft:6}}>{g.reason}</span></div>))}
+                      {gateResult.gates&&gateResult.gates.judge_alignment_regression&&gateResult.gates.judge_alignment_regression.baseline&&(<div className="crit" style={{marginTop:4}}>alignment baseline P{gateResult.gates.judge_alignment_regression.baseline.precision}/R{gateResult.gates.judge_alignment_regression.baseline.recall} → with candidate P{gateResult.gates.judge_alignment_regression.candidate.precision}/R{gateResult.gates.judge_alignment_regression.candidate.recall}</div>)}
+                    </div>)}
+                  </div>)}
+                </div>
+              )):<div className="crit">No candidates yet — annotate from the queue.</div>}
+            </div>
+            <div className="scard">
+              <h3><BookOpen size={13} color="var(--sage)"/>Library <span className="badge" style={{marginLeft:6}}>{esLib.filter(e=>e.active).length} active</span></h3>
+              {esLib.length?esLib.map(e=>(
+                <div key={e.id} className="catrow"><span className={"verdict "+(e.verdict==="PASS"?"v-pass":"v-fail")}>{e.verdict}</span><span style={{flex:1}}>{e.question}</span>{!e.active&&<span className="badge">rolled back</span>}{role==="principal"&&e.active&&<button className="pencil" onClick={()=>rollbackEntry(e.id)}>rollback</button>}</div>
+              )):<div className="crit">Empty — promoted evals (with provenance) appear here, versioned and reversible.</div>}
+            </div>
+          </div>)}
         </div></div>
       ):(
       <div className="main">

@@ -81,6 +81,45 @@ CREATE TABLE IF NOT EXISTS judge_prompt_versions (
     note TEXT DEFAULT '',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- V2 Eval Studio (separate product, shared store). Review→candidate→promotion gates→library.
+CREATE TABLE IF NOT EXISTS candidate_annotations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_key TEXT,          -- run id or review-case id this annotation is about
+    question TEXT,
+    answer TEXT,
+    dim TEXT DEFAULT '',
+    reviewer TEXT DEFAULT 'reviewer',
+    verdict TEXT,           -- PASS | FAIL
+    critique TEXT DEFAULT '',
+    status TEXT DEFAULT 'candidate',  -- candidate | promoted | rejected
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS library_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    annotation_id INTEGER,
+    question TEXT,
+    answer TEXT,
+    dim TEXT DEFAULT '',
+    verdict TEXT,
+    critique TEXT,
+    active INTEGER DEFAULT 1,
+    provenance_json TEXT DEFAULT '{}',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS gold_set (
+    case_id TEXT PRIMARY KEY,
+    question TEXT,
+    answer TEXT,
+    verdict TEXT
+);
+CREATE TABLE IF NOT EXISTS promotion_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    annotation_id INTEGER,
+    action TEXT,            -- promoted | rejected | rolled_back
+    gates_json TEXT DEFAULT '{}',
+    actor TEXT DEFAULT '',
+    ts TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 # Seeded once so the agent has a starting picture of the user (matches the prototype).
