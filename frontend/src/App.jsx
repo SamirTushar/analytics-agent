@@ -341,7 +341,7 @@ export default function App(){
         <button className={"revbtn"+(view==="ops"?" on":"")} onClick={()=>setView("ops")}><Activity size={15}/>Ops</button>
         <button className={"revbtn"+(view==="settings"?" on":"")} onClick={()=>setView("settings")}><Settings size={15}/>Architecture</button>
         <button className={"revbtn"+(view==="evalstudio"?" on":"")} onClick={()=>setView("evalstudio")}><Scale size={15}/>Eval Studio</button>
-        <div className="chatlist">{chats.map(c=>(<div key={c.id} className={"chatitem"+(c.id===activeId&&view==="chat"?" on":"")} onClick={()=>openChat(c.id)}><MessageSquare size={14}/><span>{c.title}</span></div>))}</div>
+        <div className="chatlist">{chats.filter(c=>c.messages.length>0).map(c=>(<div key={c.id} className={"chatitem"+(c.id===activeId&&view==="chat"?" on":"")} onClick={()=>openChat(c.id)}><MessageSquare size={14}/><span>{c.title}</span></div>))}</div>
         <div className="eyebrow" style={{padding:"8px"}}>Ask anything about the orders data</div>
       </div>
 
@@ -453,57 +453,68 @@ export default function App(){
           <h1 className="serif" style={{fontSize:24,fontWeight:500,margin:"0 0 6px"}}>Settings · architecture</h1>
           <div className="crit" style={{marginBottom:16,maxWidth:640}}>The two products joined by one data flywheel. This diagram is maintained by hand as the source of truth — it is not auto-generated from code.</div>
           <div className="scard" style={{padding:8}}>
-          <svg viewBox="0 0 820 600" style={{width:"100%",height:"auto",fontFamily:"'Hanken Grotesk',sans-serif"}}>
+          <svg viewBox="0 0 820 540" style={{width:"100%",height:"auto",fontFamily:"'Hanken Grotesk',sans-serif"}}>
             <defs>
-              <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#6E675C"/></marker>
-              <marker id="arc" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#C15F3C"/></marker>
+              <marker id="ar" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#6E675C"/></marker>
+              <marker id="arc" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#C15F3C"/></marker>
+              <marker id="ars" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#4F5D75"/></marker>
             </defs>
-            {/* Analytics Chat (customer) */}
-            <rect x="24" y="34" width="360" height="150" rx="10" fill="#FCFBF7" stroke="#C15F3C"/>
-            <text x="40" y="56" fill="#211E1A" fontSize="13" fontWeight="700">Analytics Chat — customer</text>
-            <text x="40" y="78" fill="#6E675C" fontSize="11.5" fontFamily="JetBrains Mono, monospace">semantic → context → mask</text>
-            <text x="40" y="98" fill="#6E675C" fontSize="11.5" fontFamily="JetBrains Mono, monospace">NL→SQL → DuckDB → narrate → unmask</text>
-            <text x="40" y="124" fill="#211E1A" fontSize="11" fontWeight="600">Tabs</text>
-            <text x="40" y="142" fill="#6E675C" fontSize="11">Report · Context · Evals · Trace · Memory · Cost</text>
-            <text x="40" y="166" fill="#5E7152" fontSize="11">per-answer: L1 assertions + Outcome/Fit judges + 👍/👎</text>
+
+            {/* connectors first, so boxes sit on top of any line ends */}
+            {/* Control → Chat */}
+            <line x1="214" y1="104" x2="258" y2="104" stroke="#C15F3C" strokeWidth="1.5" markerEnd="url(#arc)"/>
+            <text x="216" y="96" fill="#C15F3C" fontSize="9.5">inject</text>
+            {/* Chat → Observability */}
+            <line x1="562" y1="88" x2="606" y2="88" stroke="#4F5D75" strokeWidth="1.5" markerEnd="url(#ars)"/>
+            {/* Chat → Store (logs) */}
+            <line x1="380" y1="152" x2="380" y2="226" stroke="#6E675C" strokeWidth="1.5" markerEnd="url(#ar)"/>
+            <text x="388" y="194" fill="#6E675C" fontSize="9.5">logs</text>
+            {/* Store → Eval Studio (reads) */}
+            <line x1="356" y1="308" x2="356" y2="384" stroke="#6E675C" strokeWidth="1.5" markerEnd="url(#ar)"/>
+            <text x="262" y="350" fill="#6E675C" fontSize="9.5">reads logs</text>
+            {/* Eval Studio → Store (promoted) */}
+            <line x1="466" y1="384" x2="466" y2="308" stroke="#5E7152" strokeWidth="1.5" markerEnd="url(#ar)"/>
+            <text x="474" y="350" fill="#5E7152" fontSize="9.5">promoted evals</text>
+            {/* Store → Chat (hardened evals + config) — right elbow lane around the boxes */}
+            <polyline points="562,262 588,262 588,124 562,124" fill="none" stroke="#C15F3C" strokeWidth="1.5" strokeDasharray="4 3" markerEnd="url(#arc)"/>
+            <text x="594" y="190" fill="#C15F3C" fontSize="9.5">hardened</text>
+            <text x="594" y="203" fill="#C15F3C" fontSize="9.5">evals +</text>
+            <text x="594" y="216" fill="#C15F3C" fontSize="9.5">config</text>
+
+            {/* Control */}
+            <rect x="30" y="66" width="184" height="76" rx="9" fill="#FCFBF7" stroke="#C15F3C"/>
+            <text x="44" y="88" fill="#211E1A" fontSize="12.5" fontWeight="700">Control ✎</text>
+            <text x="44" y="108" fill="#6E675C" fontSize="10.5">prompt · semantic</text>
+            <text x="44" y="124" fill="#6E675C" fontSize="10.5">judge prompts</text>
+            <text x="44" y="139" fill="#C15F3C" fontSize="9.5">versioned</text>
+
+            {/* Analytics Chat */}
+            <rect x="258" y="40" width="304" height="112" rx="10" fill="#FCFBF7" stroke="#C15F3C"/>
+            <text x="274" y="62" fill="#211E1A" fontSize="13" fontWeight="700">Analytics Chat <tspan fill="#6E675C" fontWeight="400" fontSize="11">· customer</tspan></text>
+            <text x="274" y="84" fill="#6E675C" fontSize="10.5" fontFamily="JetBrains Mono, monospace">semantic→NL·SQL→DuckDB→narrate</text>
+            <text x="274" y="106" fill="#211E1A" fontSize="10.5">Report · Context · Evals · Trace · Memory · Cost</text>
+            <text x="274" y="128" fill="#5E7152" fontSize="10">per answer: L1 + judges + 👍/👎</text>
+
             {/* Observability */}
-            <rect x="452" y="34" width="344" height="150" rx="10" fill="#FCFBF7" stroke="#4F5D75"/>
-            <text x="468" y="56" fill="#211E1A" fontSize="13" fontWeight="700">Observability · OpenTelemetry</text>
-            <text x="468" y="80" fill="#4F5D75" fontSize="11.5" fontWeight="600">Tier 1 · Trace (per answer)</text>
-            <text x="468" y="98" fill="#6E675C" fontSize="11">time · tokens · cost · errors</text>
-            <text x="468" y="120" fill="#4F5D75" fontSize="11.5" fontWeight="600">Tier 2 · Cost (per chat)</text>
-            <text x="468" y="138" fill="#6E675C" fontSize="11">conversation totals</text>
-            <text x="468" y="160" fill="#4F5D75" fontSize="11.5" fontWeight="600">Tier 3 · Ops (system-wide)</text>
-            <text x="468" y="178" fill="#6E675C" fontSize="11">P95/P99 · error rate · cost trend · by model</text>
-            {/* Control surfaces */}
-            <rect x="24" y="220" width="360" height="78" rx="10" fill="#FCFBF7" stroke="#C15F3C"/>
-            <text x="40" y="242" fill="#211E1A" fontSize="13" fontWeight="700">Control surfaces — versioned (Studio + pencils)</text>
-            <text x="40" y="264" fill="#6E675C" fontSize="11.5">system prompt · semantic layer · judge prompts</text>
-            <text x="40" y="284" fill="#6E675C" fontSize="11">edit in place → save new version → re-run the question</text>
+            <rect x="606" y="50" width="186" height="104" rx="10" fill="#FCFBF7" stroke="#4F5D75"/>
+            <text x="620" y="72" fill="#211E1A" fontSize="12.5" fontWeight="700">Observability</text>
+            <text x="620" y="94" fill="#4F5D75" fontSize="10.5">Trace · per answer</text>
+            <text x="620" y="113" fill="#4F5D75" fontSize="10.5">Cost · per chat</text>
+            <text x="620" y="132" fill="#4F5D75" fontSize="10.5">Ops · P95/P99 · $</text>
+
             {/* Shared store */}
-            <rect x="232" y="330" width="356" height="78" rx="10" fill="#F3F0E9" stroke="#211E1A"/>
-            <text x="248" y="352" fill="#211E1A" fontSize="13" fontWeight="700">Shared store · one backend, one DB</text>
-            <text x="248" y="374" fill="#6E675C" fontSize="11.5">run records · eval library (versioned) · review labels</text>
-            <text x="248" y="392" fill="#6E675C" fontSize="11.5">memory (chat · person) · prompt/semantic/judge versions</text>
+            <rect x="258" y="226" width="304" height="82" rx="10" fill="#F3F0E9" stroke="#211E1A"/>
+            <text x="274" y="250" fill="#211E1A" fontSize="13" fontWeight="700">Shared store <tspan fill="#6E675C" fontWeight="400" fontSize="11">· one backend, one DB</tspan></text>
+            <text x="274" y="272" fill="#6E675C" fontSize="10.5">runs · eval library (versioned)</text>
+            <text x="274" y="290" fill="#6E675C" fontSize="10.5">memory · prompt/semantic/judge versions</text>
+
             {/* Eval Studio */}
-            <rect x="24" y="446" width="772" height="128" rx="10" fill="#FCFBF7" stroke="#4F5D75"/>
-            <text x="40" y="470" fill="#211E1A" fontSize="13" fontWeight="700">Eval Studio — internal experts · role-gated (separate product, shared backend)</text>
-            <text x="40" y="494" fill="#4F5D75" fontSize="11.5" fontWeight="600">Review queue (prioritized)</text>
-            <text x="40" y="512" fill="#6E675C" fontSize="11">👎 · judge↔prod disagreement · low-confidence · uncovered dims · random</text>
-            <text x="40" y="536" fill="#4F5D75" fontSize="11.5" fontWeight="600">Promotion gates</text>
-            <text x="40" y="554" fill="#6E675C" fontSize="11">critique-quality · principal-expert · IAA · consistency · gold · dedup · judge-alignment regression</text>
-            <text x="560" y="494" fill="#5E7152" fontSize="11.5" fontWeight="600">candidate → staged → promoted</text>
-            <text x="560" y="512" fill="#6E675C" fontSize="11">versioned, reversible, provenance</text>
-            {/* arrows */}
-            <line x1="204" y1="298" x2="204" y2="34" stroke="#C15F3C" strokeWidth="1.5" markerEnd="url(#arc)"/>
-            <line x1="384" y1="110" x2="452" y2="110" stroke="#6E675C" strokeWidth="1.5" markerEnd="url(#ar)"/>
-            <line x1="300" y1="184" x2="360" y2="330" stroke="#6E675C" strokeWidth="1.5" markerEnd="url(#ar)"/>
-            <text x="306" y="250" fill="#6E675C" fontSize="10" transform="rotate(64 306 250)">logs every interaction</text>
-            <line x1="430" y1="330" x2="430" y2="232" stroke="#C15F3C" strokeWidth="1.5" markerEnd="url(#arc)" strokeDasharray="4 3"/>
-            <text x="436" y="300" fill="#C15F3C" fontSize="10">active config + hardened evals</text>
-            <line x1="410" y1="408" x2="410" y2="446" stroke="#6E675C" strokeWidth="1.5" markerEnd="url(#ar)"/>
-            <line x1="470" y1="446" x2="470" y2="408" stroke="#4F5D75" strokeWidth="1.5" markerEnd="url(#ar)"/>
-            <text x="476" y="430" fill="#4F5D75" fontSize="10">promoted evals</text>
+            <rect x="210" y="384" width="400" height="120" rx="10" fill="#FCFBF7" stroke="#4F5D75"/>
+            <text x="228" y="408" fill="#211E1A" fontSize="13" fontWeight="700">Eval Studio <tspan fill="#6E675C" fontWeight="400" fontSize="11">· experts · role-gated</tspan></text>
+            <text x="228" y="432" fill="#4F5D75" fontSize="11" fontWeight="600">Queue → annotate → Gates → Library</text>
+            <text x="228" y="452" fill="#6E675C" fontSize="10">queue: 👎 · disagreement · low-confidence · random</text>
+            <text x="228" y="470" fill="#6E675C" fontSize="10">gate: judge-alignment regression blocks any drop</text>
+            <text x="228" y="490" fill="#5E7152" fontSize="10">candidate → promoted · versioned · reversible</text>
           </svg>
           </div>
           <div className="crit" style={{marginTop:10}}>Flywheel: the chat <b>logs</b> every interaction to the shared store; Eval Studio <b>reads</b> them, experts label + critique, the <b>promotion gates</b> admit only good evals; promoted evals harden the chat's judges/assertions. Control surfaces are versioned and injected at query time.</div>
