@@ -1,0 +1,37 @@
+# The semantic layer — the model that sits between natural language and raw SQL.
+# Business terms, metric definitions, allowed dimensions, and the join map.
+# "margin" always means SUM(profit)/SUM(sales); "late" always means
+# late_delivery_risk = 1 — defined once, never re-guessed.
+
+metrics:
+  sales: "SUM(sales)"
+  profit: "SUM(profit)"
+  margin: "SUM(profit) / SUM(sales)"
+  orders: "COUNT(*)"
+  late_rate: "AVG(late_delivery_risk)"
+
+dimensions: [region, market, category, product, customer_name]
+
+# term/synonym -> the definition the model must use (also shown in the Trace tab).
+glossary:
+  - match: ["revenue", "total sales", "sales"]
+    define: "revenue = sales (SUM(sales))"
+  - match: ["margin", "gross margin", "profit margin"]
+    define: "margin = SUM(profit) / SUM(sales) (company target 18%)"
+  - match: ["profit", "profitable", "profitability"]
+    define: "profit = SUM(profit)"
+  - match: ["order count", "number of orders", "how many orders", "orders"]
+    define: "orders = COUNT(*)"
+  - match: ["late", "late delivery", "late deliveries", "delayed", "on-time"]
+    define: "late = (late_delivery_risk = 1); late rate = AVG(late_delivery_risk)"
+  - match: ["customer", "customers", "client", "clients"]
+    define: "customers grouped by customer_name (PII → masked before the model)"
+  - match: ["fiscal", "this fiscal year", "fy"]
+    define: "fiscal year ends 31 March; FY filter is order_date <= the FY-end date"
+
+ranking_triggers: ["top ", "most ", "least ", "highest", "lowest", "rank", "best", "worst", " by "]
+ranking_define: "ranking → ORDER BY value DESC"
+
+# Single denormalized `orders` table — no joins are permitted. Kept for forward
+# compatibility once a second table (e.g. a calendar or customer dim) is added.
+join_map: []

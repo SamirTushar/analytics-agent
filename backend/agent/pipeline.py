@@ -25,6 +25,7 @@ from app import config
 from context import assembler
 from data_layer.duckdb_client import DuckDBClient
 from observe.tracing import Tracer
+from semantic import model as semantic_model
 
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -78,9 +79,9 @@ def run_turn(question: str, as_of: Optional[str] = None,
     schema_text = _schema_text()
     as_of_val = _resolve_as_of(question, as_of)
 
-    # 1. semantic resolve (Stage 3) — placeholder
+    # 1. semantic resolve — map business terms to controlled definitions
     with tracer.span("semantic_resolve", "util"):
-        semantic: List[str] = []
+        semantic: List[str] = semantic_model.load().resolve(question)
 
     # 2. memory assemble + context fit (Context Assembler). History is empty until
     #    Stage 5; org facts are read-only reference injected as context.
