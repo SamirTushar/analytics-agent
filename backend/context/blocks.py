@@ -12,15 +12,7 @@ from typing import List, Optional
 from agent import prompts
 from agent.contracts import Block
 from context import tokens
-
-# Read-only org reference (same set the prototype shows in the Context tab).
-ORG_FACTS: List[str] = [
-    "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
-    "Margin = profit ÷ sales. Company gross-margin target is 18%.",
-    "Reporting currency is USD.",
-    '"Late delivery" means late_delivery_risk = 1.',
-    "Europe is historically the largest market; Africa is an emerging market.",
-]
+from memory.org_reference import ORG_FACTS  # read-only org reference
 
 
 def system_block() -> Block:
@@ -34,6 +26,15 @@ def semantic_block(defs: List[str]) -> Block:
                      reason="no semantic terms matched this question")
     t = "\n".join(defs)
     return Block(name=f"Semantic definitions ({len(defs)})", tokens=tokens.estimate(t),
+                 included=True, text=t)
+
+
+def person_block(facts: List[str]) -> Block:
+    if not facts:
+        return Block(name="Person memory (0)", tokens=0, included=False,
+                     reason="nothing learned about this user yet")
+    t = "\n".join(facts)
+    return Block(name=f"Person memory ({len(facts)})", tokens=tokens.estimate(t),
                  included=True, text=t)
 
 

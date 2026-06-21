@@ -64,16 +64,21 @@ def nl2sql_user(question: str, schema_text: str, as_of: str,
     return "\n".join(parts)
 
 
-def narrate_user(question: str, depth: str, as_of: str, data_lines: str) -> str:
+def narrate_user(question: str, depth: str, as_of: str, data_lines: str,
+                 person_facts: Optional[List[str]] = None) -> str:
     depth_hint = {
         "concise": "Answer in at most ~3 sentences; lead with the ranking or the figure.",
         "standard": "Answer with brief framing — the key figures plus one line of context.",
         "deep": "Answer with the figures, a likely driver, and a caveat. Still tight, no fluff.",
     }.get(depth, "Answer clearly and concisely.")
+    style = ""
+    if person_facts:
+        style = "Match this user's recorded style:\n" + "\n".join(f"- {p}" for p in person_facts) + "\n\n"
     return (
         f"Question: {question}\n"
         f"As of: {as_of}\n"
         f"Depth: {depth}. {depth_hint}\n\n"
+        f"{style}"
         f"Query result (label: value):\n{data_lines}\n\n"
         "Write the analyst answer as plain prose grounded ONLY in this result. "
         "Use $ for currency and % for percentages. Do not invent any figure not in (or directly "

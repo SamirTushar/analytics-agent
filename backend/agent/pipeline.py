@@ -27,6 +27,8 @@ from data_layer.duckdb_client import DuckDBClient
 from evals.l1 import runner as l1_runner
 from evals.l1.assertions import EvalContext
 from masking.vault import Vault
+from memory import curator as memory_curator
+from memory.stores import PersonStore, format_history
 from observe.tracing import Tracer
 from semantic import model as semantic_model
 
@@ -76,20 +78,26 @@ _PLACEHOLDER = "Not yet enabled at this build stage."
 
 
 def run_turn(question: str, as_of: Optional[str] = None,
-             db: Optional[DuckDBClient] = None) -> RunRecord:
+             db: Optional[DuckDBClient] = None,
+             history: Optional[list] = None,
+             person: Optional[PersonStore] = None) -> RunRecord:
     db = db or DuckDBClient()
+    person = person or PersonStore()
     tracer = Tracer()
     schema_text = _schema_text()
     as_of_val = _resolve_as_of(question, as_of)
+    person_facts = person.facts()
+    history_text = format_history(history)
 
     # 1. semantic resolve — map business terms to controlled definitions
     with tracer.span("semantic_resolve", "util"):
         semantic: List[str] = semantic_model.load().resolve(question)
 
-    # 2. memory assemble + context fit (Context Assembler). History is empty until
-    #    Stage 5; org facts are read-only reference injected as context.
+    # 2. memory assemble + context fit (Context Assembler). Chat history + Person
+    #    memory are assembled in; org facts are read-only reference.
     asm = assembler.assemble(
-        schema_text, semantic_defs=semantic, history=None, budget=config.TOKEN_BUDGET
+        schema_text, semantic_defs=semantic, person_facts=person_facts,
+        history=history_text, budget=config.TOKEN_BUDGET,
     )
 
     # 3. mask — initialize the PII vault (masking is applied to result labels before
@@ -136,7 +144,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         )
     else:
         data_lines = _data_lines(result)
-    narrate_payload = prompts.narrate_user(question, depth, as_of_val, data_lines)
+    narrate_payload = prompts.narrate_user(question, depth, as_of_val, data_lines, person_facts)
 
     # 6. narrate (depth-calibrated)
     with tracer.span(f"chat · answer (depth: {depth})", "chat") as sp:
@@ -155,6 +163,15 @@ def run_turn(question: str, as_of: Optional[str] = None,
     # 7. judges (Stage 7) — honest placeholders
     outcomeV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
     fitV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
+
+    # 8. memory curator — write/update/evict Person memory; emit the delta
+    memory_delta = []
+    learned = ""
+    if result and not exec_error:
+        with tracer.span("chat · memory curator", "chat") as sp:
+            memory_delta, learned = memory_curator.curate(
+                question, narrative, depth, person_facts, person
+            )
 
     trace = tracer.build()
 
@@ -181,8 +198,8 @@ def run_turn(question: str, as_of: Optional[str] = None,
         outcomeV=outcomeV,
         fitV=fitV,
         context=asm.manifest,
-        memoryDelta=[],   # Stage 5
-        learned="",        # Stage 5
+        memoryDelta=memory_delta,
+        learned=learned,
         assertions=assertions,
         trace=trace,
     )

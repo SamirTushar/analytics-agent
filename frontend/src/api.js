@@ -11,11 +11,11 @@ async function j(res) {
   return res.json();
 }
 
-export async function ask(question, asOf) {
+export async function ask(question, asOf, history) {
   const res = await fetch(`${API_BASE}/ask`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, asOf }),
+    body: JSON.stringify({ question, asOf, history }),
   });
   return j(res);
 }

@@ -138,10 +138,11 @@ export default function App(){
 
   async function send(){
     const q=input.trim(); if(!q||running) return; setInput(""); setView("chat");
+    const history=(chat?.messages||[]).map(m=>({role:m.role,content:m.content}));
     addMsg({role:"user",content:q}); setRunning(true);
     setStatus("Resolving terms, planning query & writing the answer…");
     try{
-      const run=await askApi(q);
+      const run=await askApi(q,null,history);
       addMsg({role:"assistant",content:run.narrative,run});
       setActiveRun(run); setTab("report");
       if(run.learned) setPerson(p=>[...p.slice(-5), run.learned]);

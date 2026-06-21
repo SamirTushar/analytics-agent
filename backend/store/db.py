@@ -22,7 +22,20 @@ CREATE TABLE IF NOT EXISTS feedback (
     signal TEXT,
     ts TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS person_memory (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT UNIQUE,
+    confidence REAL DEFAULT 0.6,
+    status TEXT DEFAULT 'active',
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
+
+# Seeded once so the agent has a starting picture of the user (matches the prototype).
+PERSON_SEED = [
+    "Role: Director of Agentic Platforms",
+    "Prefers numbers-led answers",
+]
 
 
 def connect(path: Path = None) -> sqlite3.Connection:
