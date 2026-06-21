@@ -49,6 +49,14 @@ CREATE TABLE IF NOT EXISTS judge_results (
     critique TEXT,
     ts TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS alignment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    precision REAL,
+    recall REAL,
+    n INTEGER,
+    total INTEGER,
+    ts TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 # Seeded once so the agent has a starting picture of the user (matches the prototype).

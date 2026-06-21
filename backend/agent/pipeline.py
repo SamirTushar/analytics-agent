@@ -26,6 +26,7 @@ from context import assembler
 from data_layer.duckdb_client import DuckDBClient
 from evals.l1 import runner as l1_runner
 from evals.l1.assertions import EvalContext
+from evals.l2 import judges as l2_judges
 from masking.vault import Vault
 from memory import curator as memory_curator
 from memory.stores import PersonStore, format_history
@@ -160,9 +161,20 @@ def run_turn(question: str, as_of: Optional[str] = None,
             sp.toks = it + ot
             narrative = vault.unmask(narrative)  # restore real values for the user's view
 
-    # 7. judges (Stage 7) — honest placeholders
-    outcomeV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
-    fitV = JudgeVerdict(verdict="N/A", critique=_PLACEHOLDER)
+    # 7. judges — Outcome (primary) + response-fit. Judges never see raw PII: pass
+    #    the masked data + a masked copy of the answer; unmask the critique for display.
+    judge_answer = vault.mask_text(narrative) if masked else narrative
+    if result and not exec_error:
+        with tracer.span("chat · outcome judge", "judge") as sp:
+            outcomeV = l2_judges.outcome(question, data_lines, judge_answer)
+        outcomeV.critique = vault.unmask(outcomeV.critique)
+        with tracer.span("chat · response-fit judge", "judge") as sp:
+            fitV = l2_judges.response_fit(question, depth, judge_answer)
+        fitV.critique = vault.unmask(fitV.critique)
+    else:
+        na = "No data returned, so the outcome judge does not apply."
+        outcomeV = JudgeVerdict(verdict="N/A", critique=na)
+        fitV = JudgeVerdict(verdict="N/A", critique=na)
 
     # 8. memory curator — write/update/evict Person memory; emit the delta
     memory_delta = []

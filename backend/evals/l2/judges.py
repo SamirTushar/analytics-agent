@@ -1,0 +1,42 @@
+"""The LLM judges. Each returns {critique, verdict} (critique first), verdict ∈
+PASS|FAIL. Judge model = config.MODEL_JUDGE. Judges never see raw PII — pass the
+masked data/answer; unmask the critique for display.
+
+Specialized judges (J1 groundedness, J2 completeness, J4 metric, J5 refusal,
+J6 insight, J7 style) are intentionally NOT wired yet — they are earned by error
+analysis (Stage 8). Their prompt cores live in eval-library §L2.
+"""
+from __future__ import annotations
+
+from pydantic import BaseModel, Field
+
+from agent import llm
+from agent.contracts import JudgeVerdict
+from app import config
+from evals.l2 import judge_prompts as P
+
+
+class _JudgeOut(BaseModel):
+    critique: str = Field(description="the critique, written first")
+    verdict: str = Field(description="PASS or FAIL")
+
+
+def _normalize(v: str) -> str:
+    return "FAIL" if str(v).strip().upper().startswith("F") else "PASS"
+
+
+def _run(system: str, user: str, model: str = None) -> JudgeVerdict:
+    try:
+        out, _, _ = llm.structured(system, user, _JudgeOut, model=model or config.MODEL_JUDGE,
+                                   max_tokens=400)
+        return JudgeVerdict(verdict=_normalize(out.verdict), critique=out.critique.strip())
+    except Exception as e:
+        return JudgeVerdict(verdict="N/A", critique=f"judge error: {e}")
+
+
+def outcome(question: str, data_lines: str, answer: str, model: str = None) -> JudgeVerdict:
+    return _run(P.OUTCOME_SYS, P.outcome_user(question, data_lines, answer), model)
+
+
+def response_fit(question: str, depth: str, answer: str, model: str = None) -> JudgeVerdict:
+    return _run(P.FIT_SYS, P.fit_user(question, depth, answer), model)

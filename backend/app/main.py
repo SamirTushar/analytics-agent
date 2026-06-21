@@ -6,7 +6,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routes import ask, health, review
+from app.routes import ask, feedback, health, review
 
 app = FastAPI(title="Supply Analytics — Talk to Data")
 
@@ -21,3 +21,4 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(ask.router)
 app.include_router(review.router)
+app.include_router(feedback.router)

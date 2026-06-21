@@ -31,3 +31,15 @@ export async function putReview(id, verdict, critique) {
     body: JSON.stringify({ verdict, critique }),
   }));
 }
+
+export async function runAlign() {
+  return j(await fetch(`${API_BASE}/align`, { method: "POST" }));
+}
+
+export async function postFeedback(run_id, signal) {
+  return j(await fetch(`${API_BASE}/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ run_id, signal }),
+  }));
+}

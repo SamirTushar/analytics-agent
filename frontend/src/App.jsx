@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft } from "lucide-react";
-import { ask as askApi, getReview, putReview } from "./api.js";
+import { ask as askApi, getReview, putReview, runAlign, postFeedback } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
@@ -134,8 +134,10 @@ export default function App(){
   const [reviewLabels,setReviewLabels]=useState({});
   const [reviewCases,setReviewCases]=useState([]);
   const [align,setAlign]=useState(null);
+  useEffect(()=>{ getReview().then(d=>setAlign(d.align||null)).catch(()=>{}); },[]);  // judge alignment for the Evals tab
   useEffect(()=>{ if(view==="review"){ getReview().then(d=>{setReviewCases(d.cases||[]);setAlign(d.align||null);}).catch(()=>{}); } },[view]);
   function saveLabel(id,verdict,note){ setReviewLabels(r=>({...r,[id]:{verdict,note}})); putReview(id,verdict,note).catch(()=>{}); }
+  async function alignNow(){ try{ await runAlign(); const d=await getReview(); setAlign(d.align||null);}catch(_){} }
   const nid=useRef(2),rid=useRef(1);
   const chat=chats.find(c=>c.id===activeId)||chats[0];
   const addMsg=(m)=>setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:[...c.messages,m],title:c.title==="New chat"&&m.role==="user"?m.content.slice(0,40):c.title}:c));
@@ -288,7 +290,7 @@ export default function App(){
           <button className="openchip" onClick={()=>setView("chat")} style={{marginTop:0,marginBottom:14}}><ArrowLeft size={13}/>Back to chat</button>
           <h1 className="serif" style={{fontSize:24,fontWeight:500,margin:"0 0 6px"}}>Manual eval · critique shadowing</h1>
           <div className="crit" style={{marginBottom:16,maxWidth:620}}>You — the principal domain expert — review the <b>test set</b> in batch: mark each example pass/fail and write a critique. These labels become the judge's few-shot examples and the ground truth the judge is measured against. This is not the per-answer feedback in chat.</div>
-          <div className="align"><div><div className="n">{align?.precision!=null?align.precision.toFixed(2):"—"}</div><div className="l">Judge precision</div></div><div><div className="n">{align?.recall!=null?align.recall.toFixed(2):"—"}</div><div className="l">Judge recall</div></div><div><div className="n">{labeledCount}/{reviewCases.length}</div><div className="l">labeled{align?` (of ${align.total} in set)`:""}</div></div></div>
+          <div className="align"><div><div className="n">{align?.precision!=null?align.precision.toFixed(2):"—"}</div><div className="l">Judge precision</div></div><div><div className="n">{align?.recall!=null?align.recall.toFixed(2):"—"}</div><div className="l">Judge recall</div></div><div><div className="n">{labeledCount}/{reviewCases.length}</div><div className="l">labeled{align?` (of ${align.total} in set)`:""}</div></div><div style={{marginLeft:"auto",alignSelf:"center"}}><button className="mlbtn" onClick={alignNow}>Run judge alignment</button></div></div>
           {reviewCases.map(it=>{const v=reviewVerdict(it);return(
             <details key={it.id} className="revitem">
               <summary className="revsum"><span className="revdim">{it.dim}</span><span style={{flex:1}}>{it.q}</span>{v?<span className={"verdict "+(v==="PASS"?"v-pass":"v-fail")}>{v}</span>:<span className="badge">unlabeled</span>}</summary>
@@ -368,8 +370,8 @@ export default function App(){
                 <div style={{marginTop:14,paddingTop:14,borderTop:"1px solid var(--line)",fontSize:14,lineHeight:1.65}}>{activeRun.narrative}</div>
                 <div className="fbbar">
                   <span className="crit" style={{marginRight:2}}>Was this helpful?</span>
-                  <button className={"fbbtn up"+(fb==="up"?" on":"")} onClick={()=>setFeedback(f=>({...f,[activeRun.id]:f[activeRun.id]==="up"?null:"up"}))}><ThumbsUp size={15}/></button>
-                  <button className={"fbbtn down"+(fb==="down"?" on":"")} onClick={()=>setFeedback(f=>({...f,[activeRun.id]:f[activeRun.id]==="down"?null:"down"}))}><ThumbsDown size={15}/></button>
+                  <button className={"fbbtn up"+(fb==="up"?" on":"")} onClick={()=>{const s=fb==="up"?null:"up";setFeedback(f=>({...f,[activeRun.id]:s}));if(s)postFeedback(activeRun.id,s).catch(()=>{});}}><ThumbsUp size={15}/></button>
+                  <button className={"fbbtn down"+(fb==="down"?" on":"")} onClick={()=>{const s=fb==="down"?null:"down";setFeedback(f=>({...f,[activeRun.id]:s}));if(s)postFeedback(activeRun.id,s).catch(()=>{});}}><ThumbsDown size={15}/></button>
                   {fb&&<span className="crit">Thanks — logged as production feedback.</span>}
                 </div>
               </div>)}
@@ -401,15 +403,15 @@ export default function App(){
                   {activeRun.assertions.map(a=>(<div key={a.id} className="arow"><CheckCircle2 size={15} color="var(--sage)"/><span>{a.label}</span></div>))}
                   <div className="crit" style={{marginTop:10}}>{activeRun.assertions.filter(a=>a.pass).length}/{activeRun.assertions.length} passed · suite pass-rate 96% over 50 cases</div>
                 </div>)}
-                {evalTab==="judge"&&(<div>
-                  <div className="align"><div><div className="n">{ALIGN.precision.toFixed(2)}</div><div className="l">Precision</div></div><div><div className="n">{ALIGN.recall.toFixed(2)}</div><div className="l">Recall</div></div><div><div className="n">{ALIGN.n}</div><div className="l">vs review-set labels</div></div></div>
+                {evalTab==="judge"&&(()=>{const vclass=v=>v==="PASS"?"v-pass":v==="FAIL"?"v-fail":"";return(<div>
+                  <div className="align"><div><div className="n">{align?.precision!=null?align.precision.toFixed(2):"—"}</div><div className="l">Precision</div></div><div><div className="n">{align?.recall!=null?align.recall.toFixed(2):"—"}</div><div className="l">Recall</div></div><div><div className="n">{align?.n||0}</div><div className="l">vs review-set labels</div></div></div>
                   <p className="sech">Judges · critique → verdict</p>
-                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Outcome judge<span className="badge">did it achieve the outcome?</span></span><span className="verdict v-pass">{activeRun.outcomeV.verdict}</span></div><div className="crit">{activeRun.outcomeV.critique}</div></div>
-                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Response-fit judge<span className="badge">right depth?</span></span><span className="verdict v-pass">{activeRun.fitV.verdict}</span></div><div className="crit">{activeRun.fitV.critique}</div></div>
+                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Outcome judge<span className="badge">did it achieve the outcome?</span></span><span className={"verdict "+vclass(activeRun.outcomeV.verdict)}>{activeRun.outcomeV.verdict}</span></div><div className="crit">{activeRun.outcomeV.critique}</div></div>
+                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Response-fit judge<span className="badge">right depth?</span></span><span className={"verdict "+vclass(activeRun.fitV.verdict)}>{activeRun.fitV.verdict}</span></div><div className="crit">{activeRun.fitV.critique}</div></div>
                   <div className="crit">Aligned against the labels you set in <b>Eval review</b>. <span style={{color:"var(--muted)"}}>(measured by precision/recall, not raw agreement)</span></div>
                   <p className="sech" style={{marginTop:14}}>Generated SQL</p>
                   <div className="codebox mono">{activeRun.sql}</div>
-                </div>)}
+                </div>);})()}
               </div>)}
 
               {tab==="trace"&&(<div>

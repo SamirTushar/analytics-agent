@@ -8,6 +8,7 @@ from typing import Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from evals.l2 import alignment
 from evals.manual.labels import ReviewStore
 
 router = APIRouter()
@@ -29,10 +30,16 @@ class LabelBody(BaseModel):
 @router.get("/review")
 def get_review() -> dict:
     s = store()
+    latest = alignment.latest()  # last computed judge alignment, if any
     return {
         "cases": s.cases(),
-        "align": {"precision": None, "recall": None,
-                  "labeled": s.labeled_count(), "total": s.total()},
+        "align": {
+            "precision": latest["precision"] if latest else None,
+            "recall": latest["recall"] if latest else None,
+            "n": latest["n"] if latest else 0,
+            "labeled": s.labeled_count(),
+            "total": s.total(),
+        },
     }
 
 
@@ -40,3 +47,9 @@ def get_review() -> dict:
 def put_review(case_id: str, body: LabelBody) -> dict:
     store().set_label(case_id, body.verdict, body.critique)
     return {"ok": True, "id": case_id}
+
+
+@router.post("/align")
+def run_align() -> dict:
+    """Run the J0 judge over the labeled review set and recompute precision/recall."""
+    return alignment.align()
