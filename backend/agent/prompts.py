@@ -14,7 +14,9 @@ SYS_INSTR = (
     "First decide response depth (concise / standard / deep) from the question's complexity and "
     "the user's recorded style — do not ask.\n"
     "Use only metrics defined in the semantic layer. Never expose customer PII.\n"
-    "Return the answer plus the SQL you ran."
+    "Answer contract: lead with the headline and one so-what; do NOT re-list every figure the "
+    "chart and table already show; do NOT include SQL or code blocks in the answer (the SQL is "
+    "shown separately in the Evals/Trace tabs). Keep the length matched to the chosen depth."
 )
 
 # Curated NL->SQL exemplars (few-shot). Kept short and representative.

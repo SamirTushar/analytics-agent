@@ -91,6 +91,12 @@ class RunRecord(BaseModel):
     learned: str = ""
     assertions: List[Assertion] = Field(default_factory=list)
     trace: List[Span] = Field(default_factory=list)
+    # V2 — versioning + observability
+    promptVersion: int = 0
+    semanticVersion: int = 0
+    cost: float = 0.0       # USD, total for the turn (populated in Step 2)
+    latencyMs: int = 0
+    model: str = ""
 
     def to_payload(self) -> dict:
         """JSON dict for the API/UI (assertions serialized with the 'pass' key)."""

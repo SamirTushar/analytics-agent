@@ -14,6 +14,7 @@ from agent import llm
 from agent.contracts import JudgeVerdict
 from app import config
 from evals.l2 import judge_prompts as P
+from store import config_store
 
 
 class _JudgeOut(BaseModel):
@@ -35,8 +36,10 @@ def _run(system: str, user: str, model: str = None) -> JudgeVerdict:
 
 
 def outcome(question: str, data_lines: str, answer: str, model: str = None) -> JudgeVerdict:
-    return _run(P.OUTCOME_SYS, P.outcome_user(question, data_lines, answer), model)
+    system = config_store.get_active_judge("outcome")[1] or P.OUTCOME_SYS
+    return _run(system, P.outcome_user(question, data_lines, answer), model)
 
 
 def response_fit(question: str, depth: str, answer: str, model: str = None) -> JudgeVerdict:
-    return _run(P.FIT_SYS, P.fit_user(question, depth, answer), model)
+    system = config_store.get_active_judge("fit")[1] or P.FIT_SYS
+    return _run(system, P.fit_user(question, depth, answer), model)

@@ -38,7 +38,11 @@ def outcome_user(question: str, data_lines: str, answer: str) -> str:
 FIT_SYS = (
     "You judge response fit. The agent chose a response depth. Judge whether the detail "
     "level fits this question — not too terse, not bloated, for a supply-chain director. "
-    "Write a critique, then a binary verdict. No numeric scores."
+    "Write a critique, then a binary verdict. No numeric scores.\n"
+    "FAIL it when the length does not match the depth — in particular FAIL a 'concise' "
+    "answer that runs well beyond ~3 sentences, re-lists every figure already in the table, "
+    "or dumps SQL/code into the prose. A right-sized answer leads with the headline and a "
+    "so-what; it does not restate the whole table."
 )
 
 

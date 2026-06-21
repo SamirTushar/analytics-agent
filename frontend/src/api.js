@@ -43,3 +43,20 @@ export async function postFeedback(run_id, signal) {
     body: JSON.stringify({ run_id, signal }),
   }));
 }
+
+// Versioned config (prompt | semantic | judge/<id>) — the V2 control surfaces.
+export async function getConfig(asset) {
+  return j(await fetch(`${API_BASE}/config/${asset}`));
+}
+
+export async function putConfig(asset, content, note) {
+  return j(await fetch(`${API_BASE}/config/${asset}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, note }),
+  }));
+}
+
+export async function rollbackConfig(asset, version) {
+  return j(await fetch(`${API_BASE}/config/${asset}/rollback/${version}`, { method: "POST" }));
+}

@@ -57,6 +57,30 @@ CREATE TABLE IF NOT EXISTS alignment (
     total INTEGER,
     ts TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- V2 versioned, editable config. One active row per asset; runs are badged with the
+-- version that produced them. Seeded from code constants on first run.
+CREATE TABLE IF NOT EXISTS prompt_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    content TEXT NOT NULL,
+    active INTEGER DEFAULT 0,
+    note TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS semantic_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    content TEXT NOT NULL,
+    active INTEGER DEFAULT 0,
+    note TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS judge_prompt_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    judge_id TEXT NOT NULL,
+    content TEXT NOT NULL,
+    active INTEGER DEFAULT 0,
+    note TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 # Seeded once so the agent has a starting picture of the user (matches the prototype).

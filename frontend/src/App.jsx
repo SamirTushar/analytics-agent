@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
-import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft } from "lucide-react";
-import { ask as askApi, getReview, putReview, runAlign, postFeedback } from "./api.js";
+import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft, Pencil, X } from "lucide-react";
+import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
@@ -113,7 +113,14 @@ const REVIEW_SET = [
 ];
 
 const money=n=>Math.abs(n)>=1e6?`$${(n/1e6).toFixed(2)}M`:Math.abs(n)>=1e3?`$${(n/1e3).toFixed(1)}k`:`$${n.toFixed(0)}`;
-const SAMPLES=Object.values(PREBAKED).map(p=>p.question);
+const SAMPLES=[
+  "What were total sales by region as of 2017-06-30?",
+  "Which category is most profitable this fiscal year?",
+  "Who were the top 5 customers by profit?",
+  "How many late deliveries by region?",
+  "Average margin by region as of 2017-12-31",
+  "Profit trend by quarter in 2017",
+];
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const DSTYLE={added:{s:"+",c:"var(--sage)"},updated:{s:"~",c:"var(--clay)"},evicted:{s:"−",c:"var(--wine)"}};
 
@@ -138,6 +145,21 @@ export default function App(){
   useEffect(()=>{ if(view==="review"){ getReview().then(d=>{setReviewCases(d.cases||[]);setAlign(d.align||null);}).catch(()=>{}); } },[view]);
   function saveLabel(id,verdict,note){ setReviewLabels(r=>({...r,[id]:{verdict,note}})); putReview(id,verdict,note).catch(()=>{}); }
   async function alignNow(){ try{ await runAlign(); const d=await getReview(); setAlign(d.align||null);}catch(_){} }
+  // V2 edit-in-place: pencil → editor over the block → Save & re-run the current question.
+  const [editAsset,setEditAsset]=useState(null);  // "prompt" | "semantic" | "judge/outcome" | "judge/fit"
+  const [editText,setEditText]=useState("");
+  const [editTitle,setEditTitle]=useState("");
+  const [editBusy,setEditBusy]=useState(false);
+  async function openEditor(asset,title){ try{ const d=await getConfig(asset); setEditAsset(asset); setEditTitle(title); setEditText(d.content||""); }catch(_){} }
+  async function rerunCurrent(){
+    if(!activeRun) return;
+    const oldId=activeRun.id, q=activeRun.question, asOf=activeRun.asOf;
+    const run=await askApi(q,asOf,[]);
+    setActiveRun(run);
+    setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:c.messages.map(m=>m.run&&m.run.id===oldId?{...m,content:run.narrative,run}:m)}:c));
+  }
+  async function saveAndRerun(){ setEditBusy(true); try{ await putConfig(editAsset,editText,"edited in chat"); await rerunCurrent(); setEditAsset(null);}catch(e){/* keep editor open on error */}finally{ setEditBusy(false);} }
+  const editableAsset=(name)=> name.startsWith("System instructions")?["prompt","System prompt"]:null;  // semantic pencil enabled in Step 3
   const nid=useRef(2),rid=useRef(1);
   const chat=chats.find(c=>c.id===activeId)||chats[0];
   const addMsg=(m)=>setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:[...c.messages,m],title:c.title==="New chat"&&m.role==="user"?m.content.slice(0,40):c.title}:c));
@@ -233,6 +255,12 @@ export default function App(){
         .jcard .name{ font-size:13px; font-weight:600; display:flex; align-items:center; gap:7px; }
         .crit{ color:var(--muted); font-size:12.5px; line-height:1.55; }
         .codebox{ background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:10px 12px; color:#42403a; font-size:11.5px; line-height:1.6; white-space:pre-wrap; word-break:break-word; margin-top:8px; }
+        .pencil{ background:transparent; border:none; cursor:pointer; color:var(--muted); padding:2px 4px; margin-left:6px; display:inline-flex; align-items:center; border-radius:5px; }
+        .pencil:hover{ color:var(--clay); background:var(--paper); }
+        .editcard{ border:1px solid var(--clay); border-radius:10px; padding:12px 13px; margin-bottom:12px; background:var(--card); }
+        .edithdr{ display:flex; align-items:center; gap:7px; font-size:13px; margin-bottom:8px; }
+        .editarea{ width:100%; min-height:150px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:11.5px; line-height:1.6; background:var(--paper); color:var(--ink); resize:vertical; }
+        .editarea:focus{ outline:2px solid var(--clay); }
         .span-row{ display:grid; grid-template-columns:160px 1fr 86px; align-items:center; gap:9px; margin:6px 0; }
         .span-name{ font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .span-track{ position:relative; height:13px; background:var(--paper); border-radius:3px; }
@@ -282,7 +310,7 @@ export default function App(){
         <button className="newbtn" onClick={newChat}><Plus size={16}/>New chat</button>
         <button className={"revbtn"+(view==="review"?" on":"")} onClick={()=>setView("review")}><ClipboardCheck size={15}/>Eval review<span className="countpill">{labeledCount}/{reviewCases.length}</span></button>
         <div className="chatlist">{chats.map(c=>(<div key={c.id} className={"chatitem"+(c.id===activeId&&view==="chat"?" on":"")} onClick={()=>openChat(c.id)}><MessageSquare size={14}/><span>{c.title}</span></div>))}</div>
-        <div className="eyebrow" style={{padding:"8px"}}>Static demo · 3 sample questions</div>
+        <div className="eyebrow" style={{padding:"8px"}}>Ask anything about the orders data</div>
       </div>
 
       {view==="review"?(
@@ -377,19 +405,30 @@ export default function App(){
               </div>)}
 
               {tab==="context"&&(<div>
-                <p className="sech">The exact context sent to the model</p>
+                <p className="sech">The exact context sent to the model <span className="badge" style={{marginLeft:6}}>prompt v{activeRun.promptVersion} · semantic v{activeRun.semanticVersion}</span></p>
                 <div className="budget"><span className="mono" style={{fontSize:12,color:"var(--muted)"}}>{activeRun.context.used.toLocaleString()} / {activeRun.context.limit.toLocaleString()} tokens</span><div className="bbar"><div className="bfill" style={{width:`${Math.round(activeRun.context.used/activeRun.context.limit*100)}%`}}/></div></div>
-                {activeRun.context.blocks.map((b,i)=>(
+                {editAsset&&(editAsset==="prompt"||editAsset==="semantic")&&(
+                  <div className="editcard">
+                    <div className="edithdr"><Pencil size={13} color="var(--clay)"/><b>Edit: {editTitle}</b><button className="iconbtn" style={{marginLeft:"auto",width:26,height:26}} onClick={()=>setEditAsset(null)}><X size={14}/></button></div>
+                    <textarea className="editarea mono" value={editText} onChange={e=>setEditText(e.target.value)} spellCheck={false}/>
+                    <div style={{display:"flex",gap:8,marginTop:8,alignItems:"center"}}>
+                      <button className="sendbtn" style={{width:"auto",padding:"0 14px",height:34,borderRadius:9}} disabled={editBusy} onClick={saveAndRerun}>{editBusy?<Loader2 size={14} style={{animation:"spin 1s linear infinite"}}/>:"Save & re-run this question"}</button>
+                      <button className="mlbtn" onClick={()=>setEditAsset(null)}>Cancel</button>
+                      <span className="crit" style={{marginLeft:"auto"}}>saves a new version · re-runs in place</span>
+                    </div>
+                  </div>
+                )}
+                {activeRun.context.blocks.map((b,i)=>{const ed=editableAsset(b.name);return(
                   b.included?(
                     <details key={i} className="ctxblock">
-                      <summary className="ctxsum"><CheckCircle2 size={13} color={b.org?"var(--slate)":"var(--sage)"}/><span>{b.name}</span>{b.org&&<span className="badge" style={{color:"var(--slate)"}}>read-only</span>}<span className="ctxtok mono">{b.tokens} t</span></summary>
+                      <summary className="ctxsum"><CheckCircle2 size={13} color={b.org?"var(--slate)":"var(--sage)"}/><span>{b.name}</span>{b.org&&<span className="badge" style={{color:"var(--slate)"}}>read-only</span>}{ed&&<button className="pencil" title={"Edit "+ed[1]} onClick={e=>{e.preventDefault();e.stopPropagation();openEditor(ed[0],ed[1]);}}><Pencil size={12}/></button>}<span className="ctxtok mono">{b.tokens} t</span></summary>
                       <div className="ctxtxt mono">{b.text}</div>
                     </details>
                   ):(
                     <div key={i} className="ctxblock"><div className="ctxsum"><XCircle size={13} color="var(--muted)"/><span style={{color:"var(--muted)"}}>{b.name}</span><span className="badge" style={{marginLeft:"auto",color:"var(--muted)"}}>excluded · {b.reason}</span></div></div>
                   )
-                ))}
-                <div className="crit" style={{marginTop:8}}>Org knowledge is injected here as read-only reference — your questions never change it.</div>
+                );})}
+                <div className="crit" style={{marginTop:8}}>Org knowledge is injected here as read-only reference — your questions never change it. The system prompt and semantic layer are editable (✎) and versioned.</div>
               </div>)}
 
               {tab==="evals"&&(<div>

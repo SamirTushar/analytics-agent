@@ -32,6 +32,7 @@ from memory import curator as memory_curator
 from memory.stores import PersonStore, format_history
 from observe.tracing import Tracer
 from semantic import model as semantic_model
+from store import config_store
 
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -89,6 +90,9 @@ def run_turn(question: str, as_of: Optional[str] = None,
     as_of_val = _resolve_as_of(question, as_of)
     person_facts = person.facts()
     history_text = format_history(history)
+    # active (editable, versioned) system prompt — V2 prompt editor
+    prompt_version, system_prompt = config_store.get_active_prompt()
+    semantic_version, _ = config_store.get_active_semantic()
 
     # 1. semantic resolve — map business terms to controlled definitions
     with tracer.span("semantic_resolve", "util"):
@@ -116,7 +120,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         history=asm.history, fewshot=asm.fewshot,
     )
     with tracer.span("chat · nl→sql", "chat") as sp:
-        plan, it, ot = llm.structured(prompts.SYS_INSTR, user_prompt, Plan, max_tokens=700)
+        plan, it, ot = llm.structured(system_prompt, user_prompt, Plan, max_tokens=700)
         sp.toks = it + ot
     sql = plan.sql.strip().rstrip(";")
     label = plan.label or "Result"
@@ -157,7 +161,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         elif not result:
             narrative = "That query returned no rows for the given period, so there's nothing to report."
         else:
-            narrative, it, ot = llm.text(prompts.SYS_INSTR, narrate_payload, max_tokens=600)
+            narrative, it, ot = llm.text(system_prompt, narrate_payload, max_tokens=600)
             sp.toks = it + ot
             narrative = vault.unmask(narrative)  # restore real values for the user's view
 
@@ -214,4 +218,8 @@ def run_turn(question: str, as_of: Optional[str] = None,
         learned=learned,
         assertions=assertions,
         trace=trace,
+        promptVersion=prompt_version,
+        semanticVersion=semantic_version,
+        latencyMs=trace[0].ms if trace else 0,
+        model=config.MODEL_AGENT,
     )

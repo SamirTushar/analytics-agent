@@ -340,6 +340,20 @@ def chart_type_valid(ctx):
     return _A("chart_type_valid", "Chart type is valid",
               (ctx.plan.chart_label if ctx.plan else "") in {"bar", "line", "none"})
 
+_SQL_IN_TEXT = re.compile(r"\b(select\s+.+\s+from|group\s+by|order\s+by|sum\(|count\(|where\s+order_date)\b", re.I)
+
+
+def no_sql_in_answer(ctx):
+    # The answer contract: SQL belongs in Evals/Trace, never in the prose.
+    return _A("no_sql_in_answer", "No SQL leaked into the answer",
+              not _SQL_IN_TEXT.search(ctx.narrative or ""))
+
+
+def answer_format(ctx):
+    # No markdown code fences / no restated SQL block in the answer.
+    return _A("answer_format", "Answer has no code blocks", "```" not in (ctx.narrative or ""))
+
+
 def depth_length_bounds(ctx):
     if not ctx.narrative:
         return None
@@ -369,5 +383,6 @@ CHECKS = [
     no_pii_in_payload, no_pii_in_trace, fully_unmasked_output, no_internal_ids,
     mask_roundtrip_lossless,
     valid_json_structured_steps, required_fields_present, chart_type_valid, depth_length_bounds,
+    no_sql_in_answer, answer_format,
     no_answer_without_data,
 ]
