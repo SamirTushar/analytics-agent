@@ -27,6 +27,8 @@ from data_layer.duckdb_client import DuckDBClient
 from evals.l1 import runner as l1_runner
 from evals.l1.assertions import EvalContext
 from evals.l2 import judges as l2_judges
+from evals.l2.judge_prompts import JUDGES as JUDGES_REG
+from agent.contracts import NamedVerdict
 from masking.vault import Vault
 from memory import curator as memory_curator
 from memory.stores import PersonStore, format_history
@@ -190,6 +192,23 @@ def run_turn(question: str, as_of: Optional[str] = None,
         outcomeV = JudgeVerdict(verdict="N/A", critique=na)
         fitV = JudgeVerdict(verdict="N/A", critique=na)
 
+    # 7b. specialized judges — generic, config-driven: every judge with an active
+    #     prompt (beyond outcome/fit) runs here → run.judges[]. This is how a judge
+    #     scaffolded in the cockpit (M4) or seeded (J1/J4/J5) wires into the suite.
+    run_judges: List[NamedVerdict] = []
+    for jid in config_store.active_judge_ids():
+        if jid in ("outcome", "fit"):
+            continue
+        meta = next((j for j in JUDGES_REG if j["id"] == jid), {})
+        with tracer.span(f"chat · {jid} judge", "judge") as sp:
+            v, jit, jot = l2_judges.run_named(jid, question, data_lines, sql, depth, judge_answer)
+            sp.toks = jit + jot
+            sp.cost = config.cost_usd(config.MODEL_JUDGE, jit, jot)
+            sp.error = v.verdict == "N/A"
+        run_judges.append(NamedVerdict(id=jid, name=meta.get("name", jid),
+                                       tag=meta.get("tag", ""), verdict=v.verdict,
+                                       critique=vault.unmask(v.critique)))
+
     # 8. memory curator — write/update/evict Person memory; emit the delta
     memory_delta = []
     learned = ""
@@ -232,6 +251,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
         trace=trace,
         promptVersion=prompt_version,
         semanticVersion=semantic_version,
+        judges=run_judges,
         cost=trace[0].cost if trace else 0.0,
         latencyMs=trace[0].ms if trace else 0,
         model=config.MODEL_AGENT,

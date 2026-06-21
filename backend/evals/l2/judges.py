@@ -46,3 +46,16 @@ def outcome(question: str, data_lines: str, answer: str, model: str = None, extr
 def response_fit(question: str, depth: str, answer: str, model: str = None):
     system = config_store.get_active_judge("fit")[1] or P.FIT_SYS
     return _run(system, P.fit_user(question, depth, answer), model)
+
+
+def run_named(judge_id: str, question: str, data_lines: str, sql: str, depth: str,
+              answer: str, model: str = None):
+    """Generic runner for any specialized judge: loads its active prompt (the system),
+    passes a generic context payload. Returns (JudgeVerdict, it, ot). This is what makes
+    a scaffolded/seeded judge execute without bespoke code."""
+    system = config_store.get_active_judge(judge_id)[1]
+    if not system:
+        return JudgeVerdict(verdict="N/A", critique="no active prompt"), 0, 0
+    user = (f"QUESTION: {question}\nDEPTH: {depth}\nSQL: {sql or '(none)'}\n"
+            f"DATA (label: value):\n{data_lines or '(none)'}\nANSWER: {answer}")
+    return _run(system, user, model)

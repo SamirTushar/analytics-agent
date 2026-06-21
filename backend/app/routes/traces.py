@@ -82,3 +82,42 @@ class LabelBody(BaseModel):
 def label_trace(run_id: int, body: LabelBody) -> dict:
     deps.get_runs().set_annotation(run_id, body.verdict, body.note, body.failure_mode)
     return {"ok": True, "id": run_id}
+
+
+class MakeEvalBody(BaseModel):
+    failure_mode: str
+    verdict: str = "FAIL"
+    critique: str = ""
+
+
+@router.post("/traces/{run_id}/make-eval")
+def make_eval(run_id: int, body: MakeEvalBody) -> dict:
+    """The Guard station: from a tagged failure, (a) append the example to the
+    regression test set and (b) scaffold a versioned judge for that failure mode —
+    both write to the eval library the agent uses (judge is picked up by the runner)."""
+    import re
+
+    from evals.manual.labels import ReviewStore
+    from store import config_store
+
+    run = deps.get_runs().get(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="trace not found")
+
+    # (a) regression test set
+    rs = ReviewStore()
+    case_id = f"rg_{run_id}"
+    rs.add_case(case_id, run.get("genDim") or "regression", run.get("question", ""),
+                run.get("narrative", ""))
+    rs.set_label(case_id, body.verdict, body.critique)
+
+    # (b) scaffold a versioned judge for the failure mode (active → runs in the suite)
+    slug = re.sub(r"[^a-z0-9]+", "_", body.failure_mode.lower()).strip("_") or "mode"
+    judge_id = f"fm_{slug}"
+    stub = (
+        "You are a supply-chain analytics QA judge. Judge ONE thing: does the ANSWER "
+        f"exhibit the '{body.failure_mode}' failure mode? Write a critique, then a binary "
+        "verdict — FAIL if it exhibits the failure, otherwise PASS. No numeric scores."
+    )
+    version = config_store.save_judge(judge_id, stub, note=f"scaffolded from trace {run_id} ({body.failure_mode})")
+    return {"ok": True, "case_id": case_id, "judge_id": judge_id, "judge_version": version}

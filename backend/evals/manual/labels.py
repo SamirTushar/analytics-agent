@@ -25,6 +25,13 @@ class ReviewStore:
             for r in rows
         ]
 
+    def add_case(self, case_id: str, dim: str, question: str, answer: str) -> None:
+        self.con.execute(
+            "INSERT OR REPLACE INTO review_cases (id, dim, question, answer) VALUES (?, ?, ?, ?)",
+            (case_id, dim, question, answer),
+        )
+        self.con.commit()
+
     def set_label(self, case_id: str, verdict: Optional[str], critique: str) -> None:
         self.con.execute(
             """INSERT INTO manual_labels (case_id, verdict, critique, updated_at)

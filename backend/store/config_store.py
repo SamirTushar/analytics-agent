@@ -132,3 +132,13 @@ def judge_versions(judge_id: str) -> List[dict]:
 
 def rollback_judge(judge_id: str, version: int) -> None:
     _rollback("judge_prompt_versions", version, judge_id)
+
+
+def active_judge_ids() -> List[str]:
+    """Judge ids with an active prompt version — the runnable judge suite. A judge runs
+    iff it has an active prompt, so scaffolding one (M4) or seeding J1/J4/J5 (M5) wires
+    it straight into the pipeline."""
+    _seed()
+    rows = _con().execute(
+        "SELECT DISTINCT judge_id FROM judge_prompt_versions WHERE active=1").fetchall()
+    return [r["judge_id"] for r in rows]
