@@ -53,3 +53,24 @@ class RunStore:
             "INSERT INTO feedback (run_id, signal) VALUES (?, ?)", (run_id, signal)
         )
         self.con.commit()
+
+    # ---- cockpit annotations (over logged runs) ----
+    def set_annotation(self, run_id: int, verdict, note: str, failure_mode: str) -> None:
+        self.con.execute(
+            """INSERT INTO run_annotations (run_id, verdict, note, failure_mode, updated_at)
+               VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+               ON CONFLICT(run_id) DO UPDATE SET
+                 verdict=excluded.verdict, note=excluded.note,
+                 failure_mode=excluded.failure_mode, updated_at=CURRENT_TIMESTAMP""",
+            (run_id, verdict, note, failure_mode),
+        )
+        self.con.commit()
+
+    def annotations(self) -> dict:
+        rows = self.con.execute(
+            "SELECT run_id, verdict, note, failure_mode FROM run_annotations").fetchall()
+        return {r["run_id"]: {"verdict": r["verdict"], "note": r["note"],
+                              "failure_mode": r["failure_mode"]} for r in rows}
+
+    def get_annotation(self, run_id: int) -> Optional[dict]:
+        return self.annotations().get(run_id)

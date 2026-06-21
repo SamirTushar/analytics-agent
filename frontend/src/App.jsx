@@ -172,6 +172,31 @@ export default function App(){
   async function loadDisagreements(){ setDisagreements("loading"); try{ const d=await getDisagreements(); setDisagreements(d.items||[]); }catch(_){ setDisagreements([]);} }
   const [ops,setOps]=useState(null);
   useEffect(()=>{ if(view==="ops") getOpsUsage().then(setOps).catch(()=>{}); },[view]);
+  // Cockpit — logged traces + open-coding (look → judge → tag)
+  const FAILMODES=["over-talk","wrong-grain","over-helpful-refusal","other"];
+  const [traces,setTraces]=useState([]); const [tdims,setTdims]=useState([]);
+  const [tF,setTF]=useState({dim:"",verdict:"",labeled:"",q:""});
+  const [tSel,setTSel]=useState(0); const [tDetail,setTDetail]=useState(null);
+  const [errModes,setErrModes]=useState(null); const [makeEvalMsg,setMakeEvalMsg]=useState(null);
+  async function loadTraces(){ try{ const d=await getTraces(tF); setTraces(d.traces||[]); setTdims(d.dims||[]); }catch(_){} }
+  useEffect(()=>{ if(view==="traces"){ loadTraces(); getTraceErrorAnalysis().then(setErrModes).catch(()=>{}); } },[view,tF]);
+  async function openTrace(i){ const t=traces[i]; if(!t) return; setTSel(i); setMakeEvalMsg(null); try{ setTDetail(await getTrace(t.id)); }catch(_){} }
+  async function labelTrace(id,verdict,note,fm){ try{ await putTraceLabel(id,{verdict,note,failure_mode:fm}); }catch(_){}
+    setTDetail(d=>d&&d.id===id?{...d,annotation:{verdict,note,failure_mode:fm}}:d);
+    setTraces(ts=>ts.map(x=>x.id===id?{...x,label:verdict,failure_mode:fm,has_note:!!note}:x));
+    getTraceErrorAnalysis().then(setErrModes).catch(()=>{}); }
+  async function makeEvalFromTrace(){ if(!tDetail) return; const a=tDetail.annotation||{}; const fm=a.failure_mode||"other";
+    try{ const r=await makeEval(tDetail.id,{failure_mode:fm,verdict:a.verdict||"FAIL",critique:a.note||""}); setMakeEvalMsg(r); }catch(e){ setMakeEvalMsg({error:String(e?.message||e)});} }
+  useEffect(()=>{
+    if(view!=="traces") return;
+    const h=(e)=>{ const tag=document.activeElement&&document.activeElement.tagName;
+      if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT") return;
+      if(e.key==="j"){ e.preventDefault(); openTrace(Math.min(tSel+1,traces.length-1)); }
+      else if(e.key==="k"){ e.preventDefault(); openTrace(Math.max(tSel-1,0)); }
+      else if(e.key==="p"&&tDetail){ labelTrace(tDetail.id,"PASS",(tDetail.annotation||{}).note||"",(tDetail.annotation||{}).failure_mode||""); }
+      else if(e.key==="f"&&tDetail){ labelTrace(tDetail.id,"FAIL",(tDetail.annotation||{}).note||"",(tDetail.annotation||{}).failure_mode||""); } };
+    window.addEventListener("keydown",h); return ()=>window.removeEventListener("keydown",h);
+  },[view,tSel,traces,tDetail]);
   // Eval Studio (role-gated). Role is a demo toggle, sent as X-Role.
   const [role,setRole]=useState("customer");
   const [esQueue,setEsQueue]=useState([]); const [esCands,setEsCands]=useState([]); const [esLib,setEsLib]=useState([]);
@@ -330,12 +355,23 @@ export default function App(){
         .catgroup{ margin-bottom:10px; } .catgroup .gh{ font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:8px 0 4px; }
         .catrow{ display:flex; gap:8px; font-size:12.5px; padding:3px 0; align-items:baseline; }
         .catrow .cid{ font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--clay); min-width:200px; }
+        /* cockpit */
+        .cockpit{ display:flex; height:100%; min-width:0; flex:1; }
+        .ckpt-list{ width:330px; flex-shrink:0; border-right:1px solid var(--line); overflow-y:auto; padding:10px; background:#EEEAE0; }
+        .ckpt-row{ padding:8px 10px; border-radius:8px; cursor:pointer; font-size:12.5px; border:1px solid transparent; margin-bottom:3px; }
+        .ckpt-row:hover{ background:#E6E1D6; } .ckpt-row.sel{ background:var(--card); border-color:var(--clay); }
+        .ckpt-detail{ flex:1; overflow-y:auto; padding:18px 22px; min-width:0; }
+        .ckpt-filt{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+        .ckpt-filt select,.ckpt-filt input{ font-family:inherit; font-size:11.5px; border:1px solid var(--line); border-radius:7px; padding:5px 7px; background:var(--card); color:var(--ink); }
+        .modebar{ display:flex; align-items:center; gap:8px; margin:3px 0; font-size:12px; }
+        .modebar .bar{ height:9px; background:var(--clay); border-radius:3px; min-width:2px; }
         @media(max-width:1040px){ .panel{ position:fixed; inset:0; width:100vw; min-width:0; z-index:50; } .side{ display:none; } }
       `}</style>
 
       <div className="side">
         <div className="brand"><Database size={17} color="var(--clay)"/>Supply Analytics</div>
         <button className="newbtn" onClick={newChat}><Plus size={16}/>New chat</button>
+        <button className={"revbtn"+(view==="traces"?" on":"")} onClick={()=>setView("traces")}><Activity size={15}/>Cockpit</button>
         <button className={"revbtn"+(view==="review"?" on":"")} onClick={()=>setView("review")}><ClipboardCheck size={15}/>Eval review<span className="countpill">{labeledCount}/{reviewCases.length}</span></button>
         <button className={"revbtn"+(view==="studio"?" on":"")} onClick={()=>setView("studio")}><Layers size={15}/>Studio</button>
         <button className={"revbtn"+(view==="ops"?" on":"")} onClick={()=>setView("ops")}><Activity size={15}/>Ops</button>
@@ -519,6 +555,77 @@ export default function App(){
           </div>
           <div className="crit" style={{marginTop:10}}>Flywheel: the chat <b>logs</b> every interaction to the shared store; Eval Studio <b>reads</b> them, experts label + critique, the <b>promotion gates</b> admit only good evals; promoted evals harden the chat's judges/assertions. Control surfaces are versioned and injected at query time.</div>
         </div></div>
+      ):view==="traces"?(
+        <div className="cockpit">
+          <div className="ckpt-list">
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+              <button className="openchip" onClick={()=>setView("chat")} style={{marginTop:0}}><ArrowLeft size={13}/>Chat</button>
+              <b style={{fontSize:13}}>Cockpit</b><span className="countpill">{traces.length}</span>
+            </div>
+            <div className="crit" style={{marginBottom:6,fontSize:10.5}}>look → judge → tag · keys: j/k move · p/f label</div>
+            <div className="ckpt-filt">
+              <select value={tF.dim} onChange={e=>setTF({...tF,dim:e.target.value})}><option value="">all dims</option>{tdims.map(d=>(<option key={d} value={d}>{d}</option>))}</select>
+              <select value={tF.verdict} onChange={e=>setTF({...tF,verdict:e.target.value})}><option value="">any verdict</option><option>PASS</option><option>FAIL</option><option>N/A</option></select>
+              <select value={tF.labeled} onChange={e=>setTF({...tF,labeled:e.target.value})}><option value="">all</option><option value="0">unlabeled</option><option value="1">labeled</option></select>
+              <input placeholder="search…" value={tF.q} onChange={e=>setTF({...tF,q:e.target.value})} style={{flex:1,minWidth:80}}/>
+            </div>
+            {traces.map((t,i)=>(
+              <div key={t.id} className={"ckpt-row"+(i===tSel?" sel":"")} onClick={()=>openTrace(i)}>
+                <div style={{display:"flex",gap:6,alignItems:"center"}}>
+                  <span className="revdim">{t.genDim||"—"}</span>
+                  <span className={"verdict "+(t.outcome==="PASS"?"v-pass":t.outcome==="FAIL"?"v-fail":"")} style={{fontSize:9}}>{t.outcome||"·"}</span>
+                  {t.label&&<span className="badge" style={{color:t.label==="PASS"?"var(--sage)":"var(--wine)"}}>✓{t.label}</span>}
+                  {t.failure_mode&&<span className="badge" style={{color:"var(--clay)"}}>{t.failure_mode}</span>}
+                </div>
+                <div style={{marginTop:3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.question}</div>
+              </div>
+            ))}
+            {!traces.length&&<div className="empty-tab">No traces. Run scripts/gen_traces.py.</div>}
+          </div>
+          <div className="ckpt-detail">
+            {errModes&&errModes.modes&&errModes.modes.length>0&&(
+              <div className="scard" style={{marginBottom:12}}>
+                <h3><Activity size={13} color="var(--clay)"/>Failure modes <span className="badge">{errModes.labeled} labeled</span></h3>
+                {errModes.modes.map(m=>(<div key={m.mode} className="modebar"><span style={{width:150}}>{m.mode}</span><span className="bar" style={{width:`${Math.max(2,m.rate*180)}px`}}/><span className="crit">{m.count} · {(m.rate*100).toFixed(0)}%</span></div>))}
+              </div>
+            )}
+            {!tDetail?(<div className="empty-tab">Select a trace (or press j) to review it.</div>):(()=>{const a=tDetail.annotation||{};const vclass=v=>v==="PASS"?"v-pass":v==="FAIL"?"v-fail":"";return(<div>
+              <div className="serif" style={{fontSize:18,fontWeight:500,marginBottom:8}}>{tDetail.question}</div>
+              <div className="badges">
+                <span className="badge">{tDetail.genDim}</span><span className="badge">depth: {tDetail.depth}</span><span className="badge">mode: {tDetail.mode}</span>
+                {tDetail.masked&&<span className="badge" style={{color:"var(--clay)"}}>PII masked</span>}
+                <span className={"badge"} style={{color:tDetail.outcomeV.verdict==="FAIL"?"var(--wine)":"var(--sage)"}}>outcome {tDetail.outcomeV.verdict}</span>
+                <span className="badge" style={{color:tDetail.fitV.verdict==="FAIL"?"var(--wine)":"var(--sage)"}}>fit {tDetail.fitV.verdict}</span>
+              </div>
+              {/* label panel */}
+              <div className="scard">
+                <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+                  <b style={{fontSize:12.5}}>Your verdict</b>
+                  <button className={"mlbtn pass"+(a.verdict==="PASS"?" on":"")} onClick={()=>labelTrace(tDetail.id,"PASS",a.note||"",a.failure_mode||"")}>Pass</button>
+                  <button className={"mlbtn fail"+(a.verdict==="FAIL"?" on":"")} onClick={()=>labelTrace(tDetail.id,"FAIL",a.note||"",a.failure_mode||"")}>Fail</button>
+                  <select value={a.failure_mode||""} onChange={e=>labelTrace(tDetail.id,a.verdict,a.note||"",e.target.value)} style={{fontFamily:"inherit",fontSize:12,padding:"6px 8px",borderRadius:8,border:"1px solid var(--line)",background:"var(--card)"}}>
+                    <option value="">failure mode…</option>{FAILMODES.map(m=>(<option key={m} value={m}>{m}</option>))}
+                  </select>
+                </div>
+                <textarea className="mlarea" placeholder="open-coding note / critique…" value={a.note||""} onChange={e=>labelTrace(tDetail.id,a.verdict,e.target.value,a.failure_mode||"")}/>
+                <div style={{display:"flex",gap:8,marginTop:8,alignItems:"center"}}>
+                  <button className="mlbtn" onClick={makeEvalFromTrace}>Make this an eval →</button>
+                  {makeEvalMsg&&<span className="crit">{makeEvalMsg.error?("⚠ "+makeEvalMsg.error):`✓ added regression case + scaffolded judge "${makeEvalMsg.judge_id}" (v${makeEvalMsg.judge_version})`}</span>}
+                </div>
+              </div>
+              <p className="sech">Answer</p>
+              <div style={{fontSize:14,lineHeight:1.6,marginBottom:8}}>{tDetail.narrative}</div>
+              {tDetail.judges&&tDetail.judges.length>0&&(<div style={{marginBottom:8}}>{tDetail.judges.map((jd,i)=>(<div key={i} className="arow" style={{padding:"2px 0"}}><Scale size={12} color="var(--slate)"/><span style={{fontSize:12}}>{jd.name||jd.id}</span><span className={"verdict "+vclass(jd.verdict)} style={{fontSize:9}}>{jd.verdict}</span><span className="crit" style={{marginLeft:4}}>{(jd.critique||"").slice(0,80)}</span></div>))}</div>)}
+              <p className="sech">SQL</p><div className="codebox mono">{tDetail.sql||"(none)"}</div>
+              <p className="sech" style={{marginTop:10}}>Result ({tDetail.result.length} rows)</p>
+              <table><tbody>{tDetail.result.slice(0,6).map((r,i)=>(<tr key={i}><td>{r.label}</td><td className="num">{money(r.value)}</td></tr>))}</tbody></table>
+              <p className="sech" style={{marginTop:10}}>Context ({tDetail.context.used} t)</p>
+              <div className="crit">{tDetail.context.blocks.filter(b=>b.included).map(b=>b.name).join(" · ")}</div>
+              <p className="sech" style={{marginTop:10}}>Trace</p>
+              {tDetail.trace.filter(s=>s.kind!=="root").map((s,i)=>(<div key={i} className="span-meta mono" style={{textAlign:"left"}}>{s.name} · {s.ms}ms{s.toks?` · ${s.toks}t`:""}{s.cost?` · $${s.cost.toFixed(4)}`:""}</div>))}
+            </div>);})()}
+          </div>
+        </div>
       ):view==="evalstudio"?(
         <div className="review"><div className="rmax">
           <button className="openchip" onClick={()=>setView("chat")} style={{marginTop:0,marginBottom:14}}><ArrowLeft size={13}/>Back to chat</button>

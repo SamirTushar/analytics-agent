@@ -94,3 +94,25 @@ export async function studioPromote(role, id) {
 export async function studioRollback(role, id) {
   return j(await fetch(`${API_BASE}/studio/library/${id}/rollback`, { method: "POST", headers: roleHdr(role) }));
 }
+
+// Cockpit (logged traces + open-coding)
+export async function getTraces(params = {}) {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "")).toString();
+  return j(await fetch(`${API_BASE}/traces${qs ? `?${qs}` : ""}`));
+}
+export async function getTrace(id) {
+  return j(await fetch(`${API_BASE}/traces/${id}`));
+}
+export async function putTraceLabel(id, body) {
+  return j(await fetch(`${API_BASE}/traces/${id}/label`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }));
+}
+export async function getTraceErrorAnalysis() {
+  return j(await fetch(`${API_BASE}/traces/error-analysis`));
+}
+export async function makeEval(id, body) {
+  return j(await fetch(`${API_BASE}/traces/${id}/make-eval`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }));
+}

@@ -22,6 +22,15 @@ CREATE TABLE IF NOT EXISTS feedback (
     signal TEXT,
     ts TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- Overnight cockpit: the expert's open-coding over LOGGED RUNS (distinct from
+-- manual_labels, which is keyed to the seed review-set cases).
+CREATE TABLE IF NOT EXISTS run_annotations (
+    run_id INTEGER PRIMARY KEY,
+    verdict TEXT,
+    note TEXT DEFAULT '',
+    failure_mode TEXT DEFAULT '',
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS person_memory (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     text TEXT UNIQUE,
