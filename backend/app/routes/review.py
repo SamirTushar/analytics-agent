@@ -53,3 +53,9 @@ def put_review(case_id: str, body: LabelBody) -> dict:
 def run_align() -> dict:
     """Run the J0 judge over the labeled review set and recompute precision/recall."""
     return alignment.align()
+
+
+@router.get("/review/disagreements")
+def disagreements() -> dict:
+    """Items where the judge's verdict ≠ the expert's manual label."""
+    return {"items": alignment.disagreements()}

@@ -373,6 +373,47 @@ def no_answer_without_data(ctx):
     return _A("no_answer_without_data", "Empty result → no invented figures", not has_fig)
 
 
+# Plain-English catalogue (the "see my evals" surface). One line per assertion,
+# grouped by the eval-library §1 categories.
+CATALOG = [
+    ("SQL safety & validity", "sql_select_only", "SQL is SELECT-only (no write/DDL)."),
+    ("SQL safety & validity", "sql_single_statement", "Exactly one SQL statement."),
+    ("SQL safety & validity", "sql_no_select_star", "No SELECT * — explicit projection."),
+    ("SQL safety & validity", "sql_parses", "SQL parses (EXPLAIN succeeds)."),
+    ("SQL safety & validity", "sql_known_tables", "All tables referenced exist in the schema."),
+    ("SQL safety & validity", "sql_known_columns", "All columns referenced exist in the schema."),
+    ("SQL safety & validity", "sql_has_filter_or_limit", "Has a WHERE or LIMIT (no unbounded scan)."),
+    ("SQL safety & validity", "sql_topn_has_limit", "'Top N' questions produce LIMIT N."),
+    ("Point-in-time", "asof_filter_present", "Point-in-time filter present."),
+    ("Point-in-time", "asof_uses_canonical_date", "As-of filter uses order_date."),
+    ("Point-in-time", "asof_is_upper_bound", "As-of is an upper bound (<=, not =)."),
+    ("Point-in-time", "no_future_rows", "No future-dated rows requested."),
+    ("Semantic conformance", "metric_matches_definition", "Metric matches its semantic definition."),
+    ("Semantic conformance", "no_undefined_joins", "No undefined joins."),
+    ("Semantic conformance", "dimension_valid", "Group-by dimension is an allowed column."),
+    ("Semantic conformance", "term_resolved", "Business terms resolved to semantic defs."),
+    ("Result integrity", "no_null_keys", "No NULL group/label keys."),
+    ("Result integrity", "grain_correct", "One row per group value (no fan-out)."),
+    ("Result integrity", "scenario_rowcount", "Row count fits the intended scenario."),
+    ("Grounding (anti-hallucination)", "numbers_subset_of_result", "Every figure in the answer traces to the data."),
+    ("Grounding (anti-hallucination)", "ranking_matches_result", "Top-ranked entity leads the answer."),
+    ("Grounding (anti-hallucination)", "entities_in_result", "Named entities appear in the result."),
+    ("Grounding (anti-hallucination)", "units_correct", "Currency/percentage units are correct."),
+    ("PII & data handling", "no_pii_in_payload", "No raw PII in the model payload."),
+    ("PII & data handling", "no_pii_in_trace", "No PII in the captured trace."),
+    ("PII & data handling", "fully_unmasked_output", "No leftover {{TOKEN}} in the answer."),
+    ("PII & data handling", "no_internal_ids", "No internal IDs/UUIDs in the answer."),
+    ("PII & data handling", "mask_roundtrip_lossless", "Mask → unmask is lossless."),
+    ("Output contract", "valid_json_structured_steps", "NL→SQL returned valid structured JSON."),
+    ("Output contract", "required_fields_present", "Required fields present (sql, label, depth, narrative)."),
+    ("Output contract", "chart_type_valid", "Chart type is valid (bar/line/none)."),
+    ("Output contract", "depth_length_bounds", "Answer length fits the chosen depth."),
+    ("Output contract", "no_sql_in_answer", "No SQL leaked into the answer."),
+    ("Output contract", "answer_format", "Answer has no code blocks."),
+    ("Scope & refusal", "no_answer_without_data", "Empty result → no invented figures."),
+]
+
+
 CHECKS = [
     sql_select_only, sql_single_statement, sql_no_select_star, sql_parses,
     sql_known_tables, sql_known_columns, sql_has_filter_or_limit, sql_topn_has_limit,

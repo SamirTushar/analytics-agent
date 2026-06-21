@@ -60,3 +60,11 @@ export async function putConfig(asset, content, note) {
 export async function rollbackConfig(asset, version) {
   return j(await fetch(`${API_BASE}/config/${asset}/rollback/${version}`, { method: "POST" }));
 }
+
+export async function getEvalsCatalog() {
+  return j(await fetch(`${API_BASE}/evals/catalog`));
+}
+
+export async function getDisagreements() {
+  return j(await fetch(`${API_BASE}/review/disagreements`));
+}

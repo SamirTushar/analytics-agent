@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft, Pencil, X, DollarSign } from "lucide-react";
-import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig } from "./api.js";
+import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig, getEvalsCatalog, getDisagreements } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
@@ -160,6 +160,16 @@ export default function App(){
   }
   async function saveAndRerun(){ setEditBusy(true); try{ await putConfig(editAsset,editText,"edited in chat"); await rerunCurrent(); setEditAsset(null);}catch(e){/* keep editor open on error */}finally{ setEditBusy(false);} }
   const editableAsset=(name)=> name.startsWith("System instructions")?["prompt","System prompt"]:name.startsWith("Semantic definitions")?["semantic","Semantic layer (YAML)"]:null;
+  // Studio (browse controls + evals without a question) + judge-disagreement view
+  const [catalog,setCatalog]=useState(null);
+  const [disagreements,setDisagreements]=useState(null);
+  const [studioEdit,setStudioEdit]=useState(null);  // {asset, title, text, version}
+  const [studioBusy,setStudioBusy]=useState(false);
+  async function loadStudio(){ try{ const [c,p,s]=await Promise.all([getEvalsCatalog(),getConfig("prompt"),getConfig("semantic")]); setCatalog({...c,prompt:p,semantic:s}); }catch(_){} }
+  useEffect(()=>{ if(view==="studio") loadStudio(); },[view]);
+  async function openStudioEdit(asset,title){ try{ const d=await getConfig(asset); setStudioEdit({asset,title,text:d.content||"",version:d.version}); }catch(_){} }
+  async function saveStudio(){ if(!studioEdit) return; setStudioBusy(true); try{ await putConfig(studioEdit.asset,studioEdit.text,"edited in Studio"); setStudioEdit(null); await loadStudio(); }catch(_){}finally{ setStudioBusy(false);} }
+  async function loadDisagreements(){ setDisagreements("loading"); try{ const d=await getDisagreements(); setDisagreements(d.items||[]); }catch(_){ setDisagreements([]);} }
   const nid=useRef(2),rid=useRef(1);
   const chat=chats.find(c=>c.id===activeId)||chats[0];
   const addMsg=(m)=>setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:[...c.messages,m],title:c.title==="New chat"&&m.role==="user"?m.content.slice(0,40):c.title}:c));
@@ -302,6 +312,12 @@ export default function App(){
         .revsum::-webkit-details-marker{ display:none; }
         .revdim{ font-size:9.5px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); background:var(--paper); border:1px solid var(--line); border-radius:5px; padding:2px 7px; }
         .revbody{ padding:0 14px 14px; }
+        /* studio */
+        .scard{ border:1px solid var(--line); border-radius:10px; background:var(--card); padding:14px 15px; margin-bottom:12px; }
+        .scard h3{ font-size:13px; margin:0 0 8px; display:flex; align-items:center; gap:8px; }
+        .catgroup{ margin-bottom:10px; } .catgroup .gh{ font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:8px 0 4px; }
+        .catrow{ display:flex; gap:8px; font-size:12.5px; padding:3px 0; align-items:baseline; }
+        .catrow .cid{ font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--clay); min-width:200px; }
         @media(max-width:1040px){ .panel{ position:fixed; inset:0; width:100vw; min-width:0; z-index:50; } .side{ display:none; } }
       `}</style>
 
@@ -309,6 +325,7 @@ export default function App(){
         <div className="brand"><Database size={17} color="var(--clay)"/>Supply Analytics</div>
         <button className="newbtn" onClick={newChat}><Plus size={16}/>New chat</button>
         <button className={"revbtn"+(view==="review"?" on":"")} onClick={()=>setView("review")}><ClipboardCheck size={15}/>Eval review<span className="countpill">{labeledCount}/{reviewCases.length}</span></button>
+        <button className={"revbtn"+(view==="studio"?" on":"")} onClick={()=>setView("studio")}><Layers size={15}/>Studio</button>
         <div className="chatlist">{chats.map(c=>(<div key={c.id} className={"chatitem"+(c.id===activeId&&view==="chat"?" on":"")} onClick={()=>openChat(c.id)}><MessageSquare size={14}/><span>{c.title}</span></div>))}</div>
         <div className="eyebrow" style={{padding:"8px"}}>Ask anything about the orders data</div>
       </div>
@@ -332,6 +349,56 @@ export default function App(){
               </div>
             </details>
           );})}
+          <div style={{marginTop:20}}>
+            <h1 className="serif" style={{fontSize:18,fontWeight:500,margin:"0 0 6px"}}>Judge disagreements</h1>
+            <div className="crit" style={{marginBottom:10,maxWidth:620}}>Where the Outcome judge disagrees with your label — the actionable items behind a low precision/recall. Fix the judge prompt (in Studio) or your label until they converge.</div>
+            <button className="mlbtn" onClick={loadDisagreements} disabled={disagreements==="loading"}>{disagreements==="loading"?"Computing…":"Compute disagreements"}</button>
+            {Array.isArray(disagreements)&&(disagreements.length?disagreements.map(it=>(
+              <details key={it.id} className="revitem" style={{marginTop:9}}>
+                <summary className="revsum"><span className="revdim">{it.dim}</span><span style={{flex:1}}>{it.q}</span><span className="verdict v-pass">you {it.manual}</span><span className="verdict v-fail">judge {it.judge}</span></summary>
+                <div className="revbody"><div style={{fontSize:13,lineHeight:1.6}}>{it.ans}</div></div>
+              </details>
+            )):<div className="crit" style={{marginTop:8}}>No disagreements — the judge matches your labels.</div>)}
+          </div>
+        </div></div>
+      ):view==="studio"?(
+        <div className="review"><div className="rmax">
+          <button className="openchip" onClick={()=>setView("chat")} style={{marginTop:0,marginBottom:14}}><ArrowLeft size={13}/>Back to chat</button>
+          <h1 className="serif" style={{fontSize:24,fontWeight:500,margin:"0 0 6px"}}>Studio · controls &amp; evals</h1>
+          <div className="crit" style={{marginBottom:16,maxWidth:620}}>Browse and edit the levers without a question in front of you — the system prompt, the semantic layer, and every eval. Edits are versioned; changes take effect on the next question.</div>
+          {!catalog?<div className="empty-tab">Loading…</div>:(<div>
+            {[["prompt","System prompt",catalog.prompt],["semantic","Semantic layer (YAML)",catalog.semantic]].map(([asset,title,cfg])=>(
+              <div key={asset} className="scard">
+                <h3><Pencil size={13} color="var(--clay)"/>{title}<span className="badge" style={{marginLeft:6}}>v{cfg.version}</span>
+                  <button className="pencil" style={{marginLeft:"auto"}} onClick={()=>openStudioEdit(asset,title)}><Pencil size={12}/> edit</button></h3>
+                {studioEdit&&studioEdit.asset===asset?(<div>
+                  <textarea className="editarea mono" value={studioEdit.text} onChange={e=>setStudioEdit({...studioEdit,text:e.target.value})} spellCheck={false}/>
+                  <div style={{display:"flex",gap:8,marginTop:8}}><button className="mlbtn pass on" disabled={studioBusy} onClick={saveStudio}>{studioBusy?"Saving…":"Save new version"}</button><button className="mlbtn" onClick={()=>setStudioEdit(null)}>Cancel</button></div>
+                </div>):(<div className="codebox mono">{cfg.content}</div>)}
+              </div>
+            ))}
+            <div className="scard">
+              <h3><Scale size={13} color="var(--slate)"/>Judges</h3>
+              {catalog.judges.map(jd=>(
+                <div key={jd.id} className="catrow"><span className="cid">{jd.name}</span><span style={{flex:1,color:"var(--muted)"}}>{jd.tag}</span>{jd.built?<>
+                  <span className="badge">v{jd.version}</span><button className="pencil" onClick={()=>openStudioEdit("judge/"+jd.id,jd.name)}><Pencil size={12}/></button>
+                </>:<span className="badge" style={{color:"var(--muted)"}}>not built — earned by error analysis</span>}</div>
+              ))}
+              {studioEdit&&studioEdit.asset.startsWith("judge/")&&(<div style={{marginTop:8}}>
+                <div className="eyebrow" style={{marginBottom:4}}>Editing {studioEdit.title}</div>
+                <textarea className="editarea mono" value={studioEdit.text} onChange={e=>setStudioEdit({...studioEdit,text:e.target.value})} spellCheck={false}/>
+                <div style={{display:"flex",gap:8,marginTop:8}}><button className="mlbtn pass on" disabled={studioBusy} onClick={saveStudio}>{studioBusy?"Saving…":"Save new version"}</button><button className="mlbtn" onClick={()=>setStudioEdit(null)}>Cancel</button></div>
+              </div>)}
+            </div>
+            <div className="scard">
+              <h3><CheckCircle2 size={13} color="var(--sage)"/>L1 assertion catalog<span className="badge" style={{marginLeft:6}}>{catalog.l1_count} checks</span></h3>
+              {Array.from(new Set(catalog.l1.map(a=>a.category))).map(cat=>(
+                <div key={cat} className="catgroup"><div className="gh">{cat}</div>
+                  {catalog.l1.filter(a=>a.category===cat).map(a=>(<div key={a.id} className="catrow"><span className="cid">{a.id}</span><span style={{flex:1,color:"var(--muted)"}}>{a.description}</span></div>))}
+                </div>
+              ))}
+            </div>
+          </div>)}
         </div></div>
       ):(
       <div className="main">
@@ -446,8 +513,15 @@ export default function App(){
                 {evalTab==="judge"&&(()=>{const vclass=v=>v==="PASS"?"v-pass":v==="FAIL"?"v-fail":"";return(<div>
                   <div className="align"><div><div className="n">{align?.precision!=null?align.precision.toFixed(2):"—"}</div><div className="l">Precision</div></div><div><div className="n">{align?.recall!=null?align.recall.toFixed(2):"—"}</div><div className="l">Recall</div></div><div><div className="n">{align?.n||0}</div><div className="l">vs review-set labels</div></div></div>
                   <p className="sech">Judges · critique → verdict</p>
-                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Outcome judge<span className="badge">did it achieve the outcome?</span></span><span className={"verdict "+vclass(activeRun.outcomeV.verdict)}>{activeRun.outcomeV.verdict}</span></div><div className="crit">{activeRun.outcomeV.critique}</div></div>
-                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Response-fit judge<span className="badge">right depth?</span></span><span className={"verdict "+vclass(activeRun.fitV.verdict)}>{activeRun.fitV.verdict}</span></div><div className="crit">{activeRun.fitV.critique}</div></div>
+                  {editAsset&&editAsset.startsWith("judge/")&&(
+                    <div className="editcard">
+                      <div className="edithdr"><Pencil size={13} color="var(--clay)"/><b>Edit: {editTitle}</b><button className="iconbtn" style={{marginLeft:"auto",width:26,height:26}} onClick={()=>setEditAsset(null)}><X size={14}/></button></div>
+                      <textarea className="editarea mono" value={editText} onChange={e=>setEditText(e.target.value)} spellCheck={false}/>
+                      <div style={{display:"flex",gap:8,marginTop:8}}><button className="sendbtn" style={{width:"auto",padding:"0 14px",height:34,borderRadius:9}} disabled={editBusy} onClick={saveAndRerun}>{editBusy?<Loader2 size={14} style={{animation:"spin 1s linear infinite"}}/>:"Save & re-run this question"}</button><button className="mlbtn" onClick={()=>setEditAsset(null)}>Cancel</button></div>
+                    </div>
+                  )}
+                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Outcome judge<span className="badge">did it achieve the outcome?</span><button className="pencil" onClick={()=>openEditor("judge/outcome","Outcome judge")}><Pencil size={11}/></button></span><span className={"verdict "+vclass(activeRun.outcomeV.verdict)}>{activeRun.outcomeV.verdict}</span></div><div className="crit">{activeRun.outcomeV.critique}</div></div>
+                  <div className="jcard"><div className="h"><span className="name"><Scale size={14} color="var(--slate)"/>Response-fit judge<span className="badge">right depth?</span><button className="pencil" onClick={()=>openEditor("judge/fit","Response-fit judge")}><Pencil size={11}/></button></span><span className={"verdict "+vclass(activeRun.fitV.verdict)}>{activeRun.fitV.verdict}</span></div><div className="crit">{activeRun.fitV.critique}</div></div>
                   <div className="crit">Aligned against the labels you set in <b>Eval review</b>. <span style={{color:"var(--muted)"}}>(measured by precision/recall, not raw agreement)</span></div>
                   <p className="sech" style={{marginTop:14}}>Generated SQL</p>
                   <div className="codebox mono">{activeRun.sql}</div>

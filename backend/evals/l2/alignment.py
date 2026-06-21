@@ -30,7 +30,7 @@ def align() -> dict:
 
     tp = fp = fn = 0  # positive class = FAIL
     for c in labeled:
-        jv = judges.outcome(c["q"], "(not available)", c["ans"]).verdict
+        jv = judges.outcome(c["q"], "(not available)", c["ans"])[0].verdict
         human = c["label"]
         if jv == "FAIL" and human == "FAIL":
             tp += 1
@@ -50,6 +50,21 @@ def align() -> dict:
     con.commit()
     return {"precision": round(precision, 2), "recall": round(recall, 2),
             "n": len(labeled), "total": total}
+
+
+def disagreements() -> List[dict]:
+    """Items where the judge's verdict differs from the expert's manual label — the
+    actionable view behind a low precision/recall (eval-library / V2 §6)."""
+    store = ReviewStore()
+    out = []
+    for c in store.cases():
+        if c["label"] not in ("PASS", "FAIL"):
+            continue
+        jv = judges.outcome(c["q"], "(not available)", c["ans"])[0].verdict
+        if jv != c["label"]:
+            out.append({"id": c["id"], "dim": c["dim"], "q": c["q"], "ans": c["ans"],
+                        "manual": c["label"], "judge": jv})
+    return out
 
 
 def latest() -> Optional[dict]:

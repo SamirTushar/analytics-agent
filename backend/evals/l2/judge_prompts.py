@@ -48,3 +48,17 @@ FIT_SYS = (
 
 def fit_user(question: str, depth: str, answer: str) -> str:
     return f"The agent chose depth='{depth}'.\nQUESTION: {question}\nANSWER: {answer}"
+
+
+# Judge registry — the two always-on judges, plus the specialized judges that are
+# earned by error analysis (listed but not yet wired; eval-library §L2).
+JUDGES = [
+    {"id": "outcome", "name": "Outcome judge", "tag": "did it achieve the outcome?", "built": True},
+    {"id": "fit", "name": "Response-fit judge", "tag": "right depth?", "built": True},
+    {"id": "groundedness", "name": "Groundedness (J1)", "tag": "claims supported by data?", "built": False},
+    {"id": "completeness", "name": "Completeness (J2)", "tag": "all parts answered?", "built": False},
+    {"id": "metric", "name": "Metric correctness (J4)", "tag": "right metric?", "built": False},
+    {"id": "refusal", "name": "Refusal appropriateness (J5)", "tag": "refuse/clarify correctly?", "built": False},
+    {"id": "insight", "name": "Insight quality (J6)", "tag": "surfaces the so-what?", "built": False},
+    {"id": "style", "name": "Style conformance (J7)", "tag": "matches recorded style?", "built": False},
+]
