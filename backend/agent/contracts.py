@@ -51,6 +51,16 @@ class JudgeVerdict(BaseModel):
     critique: str
 
 
+class NamedVerdict(BaseModel):
+    """A specialized judge's verdict carried in RunRecord.judges[] (the generic,
+    config-driven judges beyond outcome/fit)."""
+    id: str
+    name: str = ""
+    tag: str = ""
+    verdict: str
+    critique: str = ""
+
+
 class Span(BaseModel):
     name: str
     start: int  # ms offset from invoke_agent start
@@ -99,6 +109,11 @@ class RunRecord(BaseModel):
     cost: float = 0.0       # USD, total for the turn (populated in Step 2)
     latencyMs: int = 0
     model: str = ""
+    # Overnight — trace generation + specialized judges
+    genDim: str = ""        # the dimension the trace generator intended
+    genTag: str = ""        # lap tag, e.g. "before" / "after"
+    mode: str = "answer"    # answer | refuse | grain (grain guard / refusal)
+    judges: List[NamedVerdict] = Field(default_factory=list)
 
     def to_payload(self) -> dict:
         """JSON dict for the API/UI (assertions serialized with the 'pass' key)."""

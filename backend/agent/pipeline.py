@@ -82,7 +82,8 @@ _PLACEHOLDER = "Not yet enabled at this build stage."
 def run_turn(question: str, as_of: Optional[str] = None,
              db: Optional[DuckDBClient] = None,
              history: Optional[list] = None,
-             person: Optional[PersonStore] = None) -> RunRecord:
+             person: Optional[PersonStore] = None,
+             curate: bool = True) -> RunRecord:
     db = db or DuckDBClient()
     person = person or PersonStore()
     tracer = Tracer()
@@ -192,7 +193,7 @@ def run_turn(question: str, as_of: Optional[str] = None,
     # 8. memory curator — write/update/evict Person memory; emit the delta
     memory_delta = []
     learned = ""
-    if result and not exec_error:
+    if result and not exec_error and curate:
         with tracer.span("chat · memory curator", "chat") as sp:
             memory_delta, learned, cit, cot = memory_curator.curate(
                 question, narrative, depth, person_facts, person
