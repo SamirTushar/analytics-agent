@@ -1,0 +1,97 @@
+"""Pydantic models. The RunRecord is the single object persisted per turn and
+returned by POST /ask — it powers every tab in the UI. Field names and JSON keys
+match what design-reference.jsx consumes (e.g. assertions use the JSON key "pass",
+trace `kind` is one of root|chat|tool|judge|util, verdicts are "PASS"|"FAIL").
+"""
+from __future__ import annotations
+
+from typing import List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ResultRow(BaseModel):
+    label: str
+    value: float
+
+
+class Block(BaseModel):
+    name: str
+    tokens: int
+    included: bool
+    text: Optional[str] = None
+    org: Optional[bool] = None
+    reason: Optional[str] = None
+
+
+class ContextManifest(BaseModel):
+    limit: int
+    used: int
+    blocks: List[Block] = Field(default_factory=list)
+
+
+class MemoryDelta(BaseModel):
+    verb: str  # added | updated | evicted
+    memory: str  # Person | Chat
+    text: str
+    reason: str
+
+
+class Assertion(BaseModel):
+    # The UI reads `a.pass`; "pass" is a Python keyword, so store as `passed`
+    # and serialize under the alias "pass".
+    model_config = ConfigDict(populate_by_name=True)
+    id: str
+    label: str
+    passed: bool = Field(serialization_alias="pass")
+
+
+class JudgeVerdict(BaseModel):
+    verdict: str  # PASS | FAIL | N/A
+    critique: str
+
+
+class Span(BaseModel):
+    name: str
+    start: int  # ms offset from invoke_agent start
+    ms: int
+    kind: str  # root | chat | tool | judge | util
+    toks: int = 0
+
+
+class Plan(BaseModel):
+    """Structured output of the NL->SQL step."""
+    sql: str
+    label: str  # table/chart header, e.g. "Sales by region"
+    chart_label: str = "bar"  # bar | line | none
+
+
+class RunRecord(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int = 0
+    question: str
+    asOf: str
+    masked: bool = False
+    depth: str = "standard"
+    depthRationale: str = ""
+    semantic: List[str] = Field(default_factory=list)
+    sql: str = ""
+    label: str = ""
+    result: List[ResultRow] = Field(default_factory=list)
+    narrative: str = ""
+    outcomeV: JudgeVerdict = Field(
+        default_factory=lambda: JudgeVerdict(verdict="N/A", critique="")
+    )
+    fitV: JudgeVerdict = Field(
+        default_factory=lambda: JudgeVerdict(verdict="N/A", critique="")
+    )
+    context: ContextManifest
+    memoryDelta: List[MemoryDelta] = Field(default_factory=list)
+    learned: str = ""
+    assertions: List[Assertion] = Field(default_factory=list)
+    trace: List[Span] = Field(default_factory=list)
+
+    def to_payload(self) -> dict:
+        """JSON dict for the API/UI (assertions serialized with the 'pass' key)."""
+        return self.model_dump(by_alias=True)

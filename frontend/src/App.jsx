@@ -1,6 +1,7 @@
 import React, { useState, useRef } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft } from "lucide-react";
+import { ask as askApi } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
@@ -138,18 +139,17 @@ export default function App(){
   async function send(){
     const q=input.trim(); if(!q||running) return; setInput(""); setView("chat");
     addMsg({role:"user",content:q}); setRunning(true);
-    setStatus("Resolving terms & loading memory…"); await delay(280);
-    setStatus("Assembling context…"); await delay(260);
-    setStatus("Planning query (NL→SQL)…"); await delay(300);
-    setStatus("Running query…"); await delay(180);
-    setStatus("Calibrating depth & writing answer…"); await delay(400);
-    setStatus("Running assertions & judges…"); await delay(360);
-    const tpl=PREBAKED[matchKey(q)];
-    const run={...tpl, id:rid.current++, question:q, assertions:PASS6};
-    addMsg({role:"assistant",content:run.narrative,run});
-    setActiveRun(run); setTab("report");
-    setPerson(p=>[...p.slice(-5), tpl.learned]);
-    setRunning(false); setStatus("");
+    setStatus("Resolving terms, planning query & writing the answer…");
+    try{
+      const run=await askApi(q);
+      addMsg({role:"assistant",content:run.narrative,run});
+      setActiveRun(run); setTab("report");
+      if(run.learned) setPerson(p=>[...p.slice(-5), run.learned]);
+    }catch(e){
+      addMsg({role:"assistant",content:"⚠️ "+(e?.message||String(e))});
+    }finally{
+      setRunning(false); setStatus("");
+    }
   }
   function newChat(){const id=nid.current++;setChats(cs=>[{id,title:"New chat",messages:[]},...cs]);setActiveId(id);setActiveRun(null);setFull(false);setView("chat");}
   function openChat(id){setActiveId(id);setView("chat");const c=chats.find(x=>x.id===id);const last=[...(c?.messages||[])].reverse().find(m=>m.run);setActiveRun(last?last.run:null);setFull(false);}
