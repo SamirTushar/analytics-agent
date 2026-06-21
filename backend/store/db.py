@@ -29,6 +29,26 @@ CREATE TABLE IF NOT EXISTS person_memory (
     status TEXT DEFAULT 'active',
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS review_cases (
+    id TEXT PRIMARY KEY,
+    dim TEXT,
+    question TEXT,
+    answer TEXT
+);
+CREATE TABLE IF NOT EXISTS manual_labels (
+    case_id TEXT PRIMARY KEY,
+    verdict TEXT,
+    critique TEXT,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS judge_results (
+    run_id INTEGER,
+    case_id TEXT,
+    judge_id TEXT,
+    verdict TEXT,
+    critique TEXT,
+    ts TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 # Seeded once so the agent has a starting picture of the user (matches the prototype).

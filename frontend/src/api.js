@@ -19,3 +19,15 @@ export async function ask(question, asOf, history) {
   });
   return j(res);
 }
+
+export async function getReview() {
+  return j(await fetch(`${API_BASE}/review`));
+}
+
+export async function putReview(id, verdict, critique) {
+  return j(await fetch(`${API_BASE}/review/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ verdict, critique }),
+  }));
+}

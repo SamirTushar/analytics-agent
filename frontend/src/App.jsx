@@ -1,7 +1,7 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft } from "lucide-react";
-import { ask as askApi } from "./api.js";
+import { ask as askApi, getReview, putReview } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
@@ -132,6 +132,10 @@ export default function App(){
   const [person,setPerson]=useState(["Role: Director of Agentic Platforms.","Prefers numbers-led answers."]);
   const [feedback,setFeedback]=useState({});
   const [reviewLabels,setReviewLabels]=useState({});
+  const [reviewCases,setReviewCases]=useState([]);
+  const [align,setAlign]=useState(null);
+  useEffect(()=>{ if(view==="review"){ getReview().then(d=>{setReviewCases(d.cases||[]);setAlign(d.align||null);}).catch(()=>{}); } },[view]);
+  function saveLabel(id,verdict,note){ setReviewLabels(r=>({...r,[id]:{verdict,note}})); putReview(id,verdict,note).catch(()=>{}); }
   const nid=useRef(2),rid=useRef(1);
   const chat=chats.find(c=>c.id===activeId)||chats[0];
   const addMsg=(m)=>setChats(cs=>cs.map(c=>c.id===activeId?{...c,messages:[...c.messages,m],title:c.title==="New chat"&&m.role==="user"?m.content.slice(0,40):c.title}:c));
@@ -156,7 +160,7 @@ export default function App(){
   function openChat(id){setActiveId(id);setView("chat");const c=chats.find(x=>x.id===id);const last=[...(c?.messages||[])].reverse().find(m=>m.run);setActiveRun(last?last.run:null);setFull(false);}
   const reviewVerdict=(it)=>reviewLabels[it.id]?.verdict??it.label;
   const reviewNote=(it)=>reviewLabels[it.id]?.note??it.critique;
-  const labeledCount=REVIEW_SET.filter(it=>reviewVerdict(it)).length;
+  const labeledCount=reviewCases.filter(it=>reviewVerdict(it)).length;
   const fb=activeRun?feedback[activeRun.id]:null;
   const panelOpen=!!activeRun; const chartData=activeRun?activeRun.result.slice(0,8):[];
   const personDeltas=activeRun?activeRun.memoryDelta.filter(d=>d.memory==="Person"):[];
@@ -274,7 +278,7 @@ export default function App(){
       <div className="side">
         <div className="brand"><Database size={17} color="var(--clay)"/>Supply Analytics</div>
         <button className="newbtn" onClick={newChat}><Plus size={16}/>New chat</button>
-        <button className={"revbtn"+(view==="review"?" on":"")} onClick={()=>setView("review")}><ClipboardCheck size={15}/>Eval review<span className="countpill">{labeledCount}/{REVIEW_SET.length}</span></button>
+        <button className={"revbtn"+(view==="review"?" on":"")} onClick={()=>setView("review")}><ClipboardCheck size={15}/>Eval review<span className="countpill">{labeledCount}/{reviewCases.length}</span></button>
         <div className="chatlist">{chats.map(c=>(<div key={c.id} className={"chatitem"+(c.id===activeId&&view==="chat"?" on":"")} onClick={()=>openChat(c.id)}><MessageSquare size={14}/><span>{c.title}</span></div>))}</div>
         <div className="eyebrow" style={{padding:"8px"}}>Static demo · 3 sample questions</div>
       </div>
@@ -284,17 +288,17 @@ export default function App(){
           <button className="openchip" onClick={()=>setView("chat")} style={{marginTop:0,marginBottom:14}}><ArrowLeft size={13}/>Back to chat</button>
           <h1 className="serif" style={{fontSize:24,fontWeight:500,margin:"0 0 6px"}}>Manual eval · critique shadowing</h1>
           <div className="crit" style={{marginBottom:16,maxWidth:620}}>You — the principal domain expert — review the <b>test set</b> in batch: mark each example pass/fail and write a critique. These labels become the judge's few-shot examples and the ground truth the judge is measured against. This is not the per-answer feedback in chat.</div>
-          <div className="align"><div><div className="n">{ALIGN.precision.toFixed(2)}</div><div className="l">Judge precision</div></div><div><div className="n">{ALIGN.recall.toFixed(2)}</div><div className="l">Judge recall</div></div><div><div className="n">{labeledCount}/{REVIEW_SET.length}</div><div className="l">labeled (of {ALIGN.total} in set)</div></div></div>
-          {REVIEW_SET.map(it=>{const v=reviewVerdict(it);return(
+          <div className="align"><div><div className="n">{align?.precision!=null?align.precision.toFixed(2):"—"}</div><div className="l">Judge precision</div></div><div><div className="n">{align?.recall!=null?align.recall.toFixed(2):"—"}</div><div className="l">Judge recall</div></div><div><div className="n">{labeledCount}/{reviewCases.length}</div><div className="l">labeled{align?` (of ${align.total} in set)`:""}</div></div></div>
+          {reviewCases.map(it=>{const v=reviewVerdict(it);return(
             <details key={it.id} className="revitem">
               <summary className="revsum"><span className="revdim">{it.dim}</span><span style={{flex:1}}>{it.q}</span>{v?<span className={"verdict "+(v==="PASS"?"v-pass":"v-fail")}>{v}</span>:<span className="badge">unlabeled</span>}</summary>
               <div className="revbody">
                 <div style={{fontSize:13,lineHeight:1.6,marginBottom:10}}><span className="eyebrow">answer</span><br/>{it.ans}</div>
                 <div style={{display:"flex",gap:10}}>
-                  <button className={"mlbtn pass"+(v==="PASS"?" on":"")} onClick={()=>setReviewLabels(r=>({...r,[it.id]:{verdict:"PASS",note:reviewNote(it)}}))}>Pass</button>
-                  <button className={"mlbtn fail"+(v==="FAIL"?" on":"")} onClick={()=>setReviewLabels(r=>({...r,[it.id]:{verdict:"FAIL",note:reviewNote(it)}}))}>Fail</button>
+                  <button className={"mlbtn pass"+(v==="PASS"?" on":"")} onClick={()=>saveLabel(it.id,"PASS",reviewNote(it))}>Pass</button>
+                  <button className={"mlbtn fail"+(v==="FAIL"?" on":"")} onClick={()=>saveLabel(it.id,"FAIL",reviewNote(it))}>Fail</button>
                 </div>
-                <textarea className="mlarea" placeholder="Critique — detailed enough to be a few-shot example…" value={reviewNote(it)} onChange={e=>setReviewLabels(r=>({...r,[it.id]:{verdict:v,note:e.target.value}}))}/>
+                <textarea className="mlarea" placeholder="Critique — detailed enough to be a few-shot example…" value={reviewNote(it)} onChange={e=>saveLabel(it.id,v,e.target.value)}/>
               </div>
             </details>
           );})}
