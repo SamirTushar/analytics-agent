@@ -279,7 +279,9 @@ export default function App(){
         .sendbtn:disabled{ opacity:.4; cursor:not-allowed; }
         .panel{ width:48%; min-width:380px; flex-shrink:0; border-left:1px solid var(--line); background:var(--card); display:flex; flex-direction:column; }
         .panel.full{ position:fixed; inset:0; width:100vw; min-width:0; z-index:50; }
-        .tabs{ display:flex; align-items:center; gap:1px; border-bottom:1px solid var(--line); padding:8px 8px; }
+        .tabs{ display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--line); padding:8px 8px; }
+        .tablist{ display:flex; align-items:center; gap:1px; flex:1; min-width:0; overflow-x:auto; scrollbar-width:none; }
+        .tablist::-webkit-scrollbar{ display:none; }
         .tab{ display:flex; align-items:center; gap:5px; padding:7px 9px; border-radius:8px; font-size:12px; color:var(--muted); cursor:pointer; border:none; background:transparent; font-family:inherit; white-space:nowrap; }
         .tab:hover{ color:var(--ink); } .tab.on{ background:var(--paper); color:var(--ink); font-weight:600; }
         .iconbtn{ background:transparent; border:1px solid var(--line); border-radius:8px; width:32px; height:32px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--muted); flex-shrink:0; }
@@ -714,13 +716,14 @@ export default function App(){
         {panelOpen&&(
           <div className={"panel"+(full?" full":"")}>
             <div className="tabs">
-              <button className={"tab"+(tab==="report"?" on":"")} onClick={()=>setTab("report")}><FileText size={14}/>Report</button>
-              <button className={"tab"+(tab==="context"?" on":"")} onClick={()=>setTab("context")}><Layers size={14}/>Context</button>
-              <button className={"tab"+(tab==="evals"?" on":"")} onClick={()=>setTab("evals")}><Scale size={14}/>Evals</button>
-              <button className={"tab"+(tab==="trace"?" on":"")} onClick={()=>setTab("trace")}><Activity size={14}/>Trace</button>
-              <button className={"tab"+(tab==="cost"?" on":"")} onClick={()=>setTab("cost")}><DollarSign size={14}/>Cost</button>
-              <button className={"tab"+(tab==="memory"?" on":"")} onClick={()=>setTab("memory")}><Brain size={14}/>Memory</button>
-              <span style={{flex:1}}></span>
+              <div className="tablist">
+                <button className={"tab"+(tab==="report"?" on":"")} onClick={()=>setTab("report")}><FileText size={14}/>Report</button>
+                <button className={"tab"+(tab==="context"?" on":"")} onClick={()=>setTab("context")}><Layers size={14}/>Context</button>
+                <button className={"tab"+(tab==="evals"?" on":"")} onClick={()=>setTab("evals")}><Scale size={14}/>Evals</button>
+                <button className={"tab"+(tab==="trace"?" on":"")} onClick={()=>setTab("trace")}><Activity size={14}/>Trace</button>
+                <button className={"tab"+(tab==="cost"?" on":"")} onClick={()=>setTab("cost")}><DollarSign size={14}/>Cost</button>
+                <button className={"tab"+(tab==="memory"?" on":"")} onClick={()=>setTab("memory")}><Brain size={14}/>Memory</button>
+              </div>
               <button className="iconbtn" onClick={()=>setFull(f=>!f)}>{full?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
             </div>
             <div className="panel-body"><div className="pmax">
