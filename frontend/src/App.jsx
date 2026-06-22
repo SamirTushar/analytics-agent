@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Plus, MessageSquare, Send, Maximize2, Minimize2, FileText, Scale, Activity, Database, Brain, User, CheckCircle2, XCircle, Loader2, BookOpen, Gauge, Layers, ClipboardCheck, ThumbsUp, ThumbsDown, ArrowLeft, Pencil, X, DollarSign, Settings } from "lucide-react";
-import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig, getEvalsCatalog, getDisagreements, getOpsUsage, getStudioQueue, getStudioCandidates, getStudioLibrary, studioAnnotate, studioPromote, studioRollback } from "./api.js";
+import { ask as askApi, getReview, putReview, runAlign, postFeedback, getConfig, putConfig, getEvalsCatalog, getDisagreements, getOpsUsage, getTraces, getTrace, putTraceLabel, getTraceErrorAnalysis, makeEval, getStudioQueue, getStudioCandidates, getStudioLibrary, studioAnnotate, studioPromote, studioRollback } from "./api.js";
 
 const ORG_MEMORY = [
   "Fiscal year ends 31 March; quarters are Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar.",
